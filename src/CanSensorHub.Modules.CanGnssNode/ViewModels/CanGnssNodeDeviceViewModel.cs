@@ -189,7 +189,11 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
         foreach (var channel in Enum.GetValues<CanGnssNodeChannel>())
         {
             var info = CanGnssNodeTables.Channels[channel];
-            DashboardTiles.Add(new ChannelTileVm { Name = info.Label, Unit = info.Unit });
+            DashboardTiles.Add(new ChannelTileVm
+            {
+                Name = info.Label, Unit = info.EffectiveUnit,
+                DecimalPlaces = info.DecimalPlaces, DisplayScale = info.DisplayScale, ValueNames = info.ValueNames,
+            });
         }
     }
 
@@ -246,9 +250,11 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
 
     private void OnGnssTime(object? sender, CanGnssNodeGnssTime t)
     {
-        var quality = t.Fix || t.Pps || t.Holdover
-            ? string.Join(", ", new[] { t.Fix ? "FIX" : null, t.Pps ? "PPS" : null, t.Holdover ? "HOLDOVER" : null }.Where(s => s is not null))
-            : "brak wzorca";
+        // QUALITY = 0 wprost oznacza "węzeł nie ma jeszcze wzorca" (device.yaml: "QUALITY = 0 oznacza
+        // brak wzorca") — UNIX/MS wtedy nie niosą sensownego czasu (zazwyczaj zera), więc pokazanie daty
+        // epoki 1970-01-01 obok "brak wzorca" tylko myli; nie formatujemy jej w ogóle w tym przypadku.
+        if (!t.Fix && !t.Pps && !t.Holdover) { GnssTimeText = "brak wzorca (węzeł nie ma jeszcze czasu z RTC/GNSS)"; return; }
+        var quality = string.Join(", ", new[] { t.Fix ? "FIX" : null, t.Pps ? "PPS" : null, t.Holdover ? "HOLDOVER" : null }.Where(s => s is not null));
         var dto = DateTimeOffset.FromUnixTimeMilliseconds((long)t.UnixTime * 1000 + t.Ms);
         GnssTimeText = $"{dto:yyyy-MM-dd HH:mm:ss.fff} UTC · jakość: {quality}";
     }
@@ -381,14 +387,45 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
 
     private void AppendEventRow(string source, string code, string dataHex) => AppendEventRow(source, code, [], dataHex);
 
+    // RESET_CAUSE (common.yaml's event_payloads.BOOT, bitmapa RCC_CSR) — wspólne dla każdego węzła.
+    private static readonly (int Bit, string Name)[] ResetCauseBits =
+    [
+        (0, "LPWR"), (1, "WWDG"), (2, "IWDG"), (3, "SOFT"), (4, "BOR_POR"), (5, "PIN"), (6, "OBL"),
+    ];
+
+    // POST_MASK device_specific — device.yaml's universal_event_field_bits.BOOT.POST_MASK dla CanGnssNode.
+    private static readonly (int Bit, string Name)[] PostMaskBits =
+    [
+        (0, "RAM"), (1, "FLASH"), (2, "CPU"), (3, "CLOCK"),
+    ];
+
+    // common.yaml's event_payloads.HEARTBEAT.FLAGS — wspólne dla każdego węzła.
+    private static readonly (int Bit, string Name)[] HeartbeatFlagBits =
+    [
+        (0, "LSE"), (1, "VDD_LOW"), (2, "STACK_LOW"), (3, "RESET_LOOP"), (4, "SELFTEST"), (5, "TIME_SYNCED"),
+    ];
+
+    private static string DescribeBitmap(byte value, (int Bit, string Name)[] bits, string noneLabel)
+    {
+        var names = bits.Where(b => (value & (1 << b.Bit)) != 0).Select(b => b.Name).ToList();
+        return names.Count == 0 ? noneLabel : string.Join(" + ", names);
+    }
+
     private static string DescribeEvent(string code, byte[] data) => code switch
     {
+        // event_payloads.BOOT: [0]RESET_CAUSE [1]PROTO_VERSION [2]LAST_FAULT [3]FAULT_COUNT [4]BOOT_COUNT [5]POST_MASK
         nameof(CanGnssNodeEventCode.Boot) when data.Length >= 6 =>
-            $"Start węzła — proto v{data[1]}, przyczyna resetu 0x{data[0]:X2}, POST 0x{data[5]:X2}",
+            $"Start węzła #{data[4]} — proto v{data[1]}, przyczyna resetu: {DescribeBitmap(data[0], ResetCauseBits, "brak (?)")} (0x{data[0]:X2})" +
+            $", POST: {DescribeBitmap(data[5], PostMaskBits, "OK")}" +
+            (data[2] != 0 ? $", ostatnia usterka 0x{data[2]:X2} (×{data[3]})" : ""),
         nameof(CanGnssNodeEventCode.Boot) => "Start węzła",
         nameof(CanGnssNodeEventCode.SensorFault) => "Awaria czujnika",
         nameof(CanGnssNodeEventCode.SensorBack) => "Czujnik wrócił do sprawności",
         nameof(CanGnssNodeEventCode.BusRecovered) => "Odzysk magistrali / I2C",
+        // event_payloads.HEARTBEAT: [0:1]UPTIME_S [2]BUSOFF [3]I2C_ERR [4]CAN_DROP [5]SENSORS [6]FLAGS
+        nameof(CanGnssNodeEventCode.Heartbeat) when data.Length >= 7 =>
+            $"Diagnostyka cykliczna — uptime {BitConverter.ToUInt16(data, 0)} s, BUSOFF {data[2]}, I2C_ERR {data[3]}, " +
+            $"CAN_DROP {data[4]}, czujniki {data[5]}, flagi: {DescribeBitmap(data[6], HeartbeatFlagBits, "brak")}",
         nameof(CanGnssNodeEventCode.Heartbeat) => "Diagnostyka cykliczna",
         _ => "",
     };

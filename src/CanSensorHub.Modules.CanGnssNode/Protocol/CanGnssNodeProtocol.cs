@@ -85,7 +85,21 @@ public enum CanGnssNodeChannel : byte
     MotionState = 0x69,
 }
 
-public sealed record ChannelInfo(string Label, string Unit, double Scale, string Description);
+/// <summary>
+/// <paramref name="DisplayScale"/>/<paramref name="DisplayUnit"/> let the dashboard tile show a value in a
+/// more natural unit than the wire unit (e.g. SUPPLY_CURRENT arrives in A but is shown in mA — at 1 µA
+/// resolution, "0,02 A" throws away all the resolution a glance at the tile needs) without changing what
+/// <see cref="Scale"/> means for raw-to-physical decoding. <paramref name="ValueNames"/> renders an
+/// integer-valued quantity (FIX_TYPE, MOTION_STATE) as a name instead of a bare number.
+/// </summary>
+public sealed record ChannelInfo(string Label, string Unit, double Scale, string Description,
+    double DisplayScale = 1.0, string? DisplayUnit = null, IReadOnlyDictionary<int, string>? ValueNames = null)
+{
+    /// <summary>Decimal places derived from the quantity's own resolution (its Scale) rather than a fixed guess — a 1e-7 deg channel needs 7 places, a whole-count one needs 0.</summary>
+    public int DecimalPlaces => Scale >= 1.0 ? 0 : (int)Math.Ceiling(-Math.Log10(Scale));
+
+    public string EffectiveUnit => DisplayUnit ?? Unit;
+}
 
 /// <summary>Czujniki własne węzła (OBJ przy EVENT SENSOR_FAULT/SENSOR_BACK; pozycyjne bitmapy GET_STATUS PRESENT/FAULT).</summary>
 public enum CanGnssNodeSensor : byte
@@ -171,7 +185,8 @@ public static class CanGnssNodeTables
         [CanGnssNodeChannel.McuTemp] = new("Temp. MCU", "°C", 0.01, "Temperatura złącza MCU"),
         [CanGnssNodeChannel.Vdda] = new("VDDA", "V", 0.001, "Napięcie zasilania analogowego"),
         [CanGnssNodeChannel.SupplyVoltage] = new("Napięcie zasilania", "V", 0.001, "VIN_SENSE"),
-        [CanGnssNodeChannel.SupplyCurrent] = new("Prąd zasilania", "A", 0.000001, "INA186 — RANGE_WARN = nasycenie wzmacniacza"),
+        [CanGnssNodeChannel.SupplyCurrent] = new("Prąd zasilania", "A", 0.000001, "INA186 — RANGE_WARN = nasycenie wzmacniacza",
+            DisplayScale: 1000.0, DisplayUnit: "mA"),
         [CanGnssNodeChannel.Latitude] = new("Szerokość geogr.", "deg", 0.0000001, "WGS84, dodatnia = północ"),
         [CanGnssNodeChannel.Longitude] = new("Długość geogr.", "deg", 0.0000001, "WGS84, dodatnia = wschód"),
         [CanGnssNodeChannel.Altitude] = new("Wysokość", "m", 0.01, "Nad elipsoidą WGS84"),
@@ -179,11 +194,25 @@ public static class CanGnssNodeTables
         [CanGnssNodeChannel.Course] = new("Kurs", "deg", 0.01, "Kurs nad ziemią (0..360)"),
         [CanGnssNodeChannel.Satellites] = new("Satelity", "-", 1.0, "Użyte w rozwiązaniu"),
         [CanGnssNodeChannel.Hdop] = new("HDOP", "-", 0.01, "Horizontal dilution of precision"),
-        [CanGnssNodeChannel.FixType] = new("Typ rozwiązania", "-", 1.0, "0=brak,1=2D,2=3D,3=DGPS,4=RTK fix,5=RTK float"),
+        [CanGnssNodeChannel.FixType] = new("Typ rozwiązania", "-", 1.0, "0=brak,1=2D,2=3D,3=DGPS,4=RTK fix,5=RTK float",
+            ValueNames: FixTypeNames),
         [CanGnssNodeChannel.Pitch] = new("Pochylenie", "deg", 0.01, "Względem poziomu (-90..90) — etap 2b"),
         [CanGnssNodeChannel.Roll] = new("Przechylenie", "deg", 0.01, "Względem poziomu (-180..180) — etap 2b"),
         [CanGnssNodeChannel.HeadingMag] = new("Kurs magnetyczny", "deg", 0.01, "Bez deklinacji (0..360) — etap 2b"),
-        [CanGnssNodeChannel.MotionState] = new("Stan ruchu", "-", 1.0, "0=nieznany,1=spoczynek,2=przenoszenie,3=jazda — etap 2b"),
+        [CanGnssNodeChannel.MotionState] = new("Stan ruchu", "-", 1.0, "0=nieznany,1=spoczynek,2=przenoszenie,3=jazda — etap 2b",
+            ValueNames: MotionStateNames),
+    };
+
+    private static readonly IReadOnlyDictionary<int, string> FixTypeNames = new Dictionary<int, string>
+    {
+        [(int)CanGnssNodeFixType.None] = "brak", [(int)CanGnssNodeFixType.Fix2D] = "2D", [(int)CanGnssNodeFixType.Fix3D] = "3D",
+        [(int)CanGnssNodeFixType.Dgps] = "DGPS", [(int)CanGnssNodeFixType.RtkFix] = "RTK fix", [(int)CanGnssNodeFixType.RtkFloat] = "RTK float",
+    };
+
+    private static readonly IReadOnlyDictionary<int, string> MotionStateNames = new Dictionary<int, string>
+    {
+        [(int)CanGnssNodeMotionState.Unknown] = "nieznany", [(int)CanGnssNodeMotionState.Static] = "spoczynek",
+        [(int)CanGnssNodeMotionState.Handling] = "przenoszenie", [(int)CanGnssNodeMotionState.Moving] = "jazda",
     };
 
     public static readonly IReadOnlyDictionary<CanGnssNodeSensor, string> SensorNames = new Dictionary<CanGnssNodeSensor, string>
