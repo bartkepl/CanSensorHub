@@ -10,12 +10,12 @@ using CanSensorHub.Modules.CanGnssNode.Views;
 namespace CanSensorHub.Modules.CanGnssNode.ViewModels;
 
 /// <summary>
-/// Root view model for one CanGnssNode device instance — Etap 2a (telemetria, zdarzenia uniwersalne,
-/// komendy warstwy uniwersalnej obsługiwane przez obraz E1, komendy własne GNSS). Struktura mirror'uje
-/// MpswpDeviceViewModel (Device info/Dashboard/Status/Time/Events regiony); brak zakładek
-/// Parametry/Czujniki/Wykresy — E1 nie zgłasza capabilities SENSORS/PARAMS_NV, więc READ_SENSOR/
-/// LIST_SENSORS/READ_PARAM nie mają dziś sensu (patrz CanGnssNodeProtocol.cs). Etap 2b je doda, gdy
-/// węzeł zacznie zgłaszać odpowiednie bity CAPABILITIES.
+/// Root view model for one CanGnssNode device instance — obraz E2 (zgłoszenie
+/// 2026-12-13-CanGnssNode-obraz-E2.md): telemetria, zdarzenia uniwersalne, komendy warstwy uniwersalnej,
+/// parametry w NVM, czujniki/kanały, status rozszerzony i autotest, komendy własne GNSS. Struktura
+/// mirror'uje CanGeigerProbeDeviceViewModel (ten sam wzorzec), z dodatkową zakładką Czujniki, bo E2
+/// zgłasza capability SENSORS. Bramkowanie widoku/odpytywania żywymi bitami CAPABILITIES z GET_INFO, nie
+/// stałą CanGnssNodeCapabilities.Mask.
 /// </summary>
 public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModuleInstance
 {
@@ -37,6 +37,7 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
 
         Client = new CanGnssNodeDeviceClient(context.Bus, context.NodeId);
         Client.TelemetryReceived += OnTelemetry;
+        Client.ResponseReceived += OnResponse;
         Client.EventReceived += OnEvent;
         Client.InfoReceived += OnInfo;
         Client.DeviceStatusReceived += OnDeviceStatus;
@@ -45,10 +46,18 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
         Client.FixReceived += OnFix;
         Client.GnssTimeReceived += OnGnssTime;
         Client.SkyReceived += OnSky;
+        Client.StatusExtReceived += OnStatusExt;
+        Client.ParamsListReceived += OnParamsList;
+        Client.ChannelsListReceived += OnChannelsList;
+        Client.SensorsListReceived += OnSensorsList;
+        Client.SensorReadingsReceived += OnSensorReadings;
+        Client.SelfTestReceived += OnSelfTest;
         Client.Error += (_, msg) => AppendEventRow("ERROR", "-", msg);
 
         InitDashboard();
         InitStatusFlags();
+        InitParams();
+        InitSensors();
 
         RootView = new CanGnssNodeDeviceView { DataContext = this };
 
@@ -76,11 +85,18 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
 
     // Bramkowanie widoku/odpytywania żywą wartością CAPABILITIES z ostatniego GET_INFO — nie stałą
     // CanGnssNodeCapabilities.Mask (to "cel" z device.yaml, nie to, co ten konkretny obraz faktycznie
-    // zgłasza). Domyślnie false, dopóki GET_INFO nie wróci — patrz zgłoszenie: "Hub powinien uzależniać
-    // widoki i akcje od tych bitów", węzeł dziś zgłasza tylko TELEMETRY/RTC/BOOTLOADER/COUNTERS/GNSS.
+    // zgłasza). Obraz E2 (app-v0.1-build3) zgłasza 0x000237FF: TELEMETRY/SENSORS/PARAMS_NV/RTC/
+    // BOOTLOADER/TIME_SYNC/LIST_PARAMS/LIST_CHANNELS/COUNTERS/SELF_TEST/CAL_LOCK/ADDR_CONFLICT_DETECT/
+    // STATUS_EXT/GNSS — patrz zgłoszenie 2026-12-13-CanGnssNode-obraz-E2.md.
     [ObservableProperty] private bool _canUseRtc;
     [ObservableProperty] private bool _canUseCounters;
     [ObservableProperty] private bool _canUseGnss;
+    [ObservableProperty] private bool _canUseSensors;
+    [ObservableProperty] private bool _canUseParams;
+    [ObservableProperty] private bool _canUseListParams;
+    [ObservableProperty] private bool _canUseListChannels;
+    [ObservableProperty] private bool _canUseStatusExt;
+    [ObservableProperty] private bool _canUseSelfTest;
 
     public bool HasFirmwareCompatWarning => !string.IsNullOrEmpty(FirmwareCompatWarning);
     public bool ShowExtendedInfoNote => !HasExtendedInfo;
@@ -161,6 +177,26 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
             CanUseRtc = info.Supports(DeviceCapability.Rtc);
             CanUseCounters = info.Supports(DeviceCapability.Counters);
             CanUseGnss = info.Supports(DeviceCapability.Gnss);
+
+            var sensorsWereUnavailable = !CanUseSensors;
+            CanUseSensors = info.Supports(DeviceCapability.Sensors);
+            var paramsWereUnavailable = !CanUseParams;
+            CanUseParams = info.Supports(DeviceCapability.ParamsNv);
+            var listParamsWereUnavailable = !CanUseListParams;
+            CanUseListParams = info.Supports(DeviceCapability.ListParams);
+            var listChannelsWereUnavailable = !CanUseListChannels;
+            CanUseListChannels = info.Supports(DeviceCapability.ListChannels);
+            var statusExtWasUnavailable = !CanUseStatusExt;
+            CanUseStatusExt = info.Supports(DeviceCapability.StatusExt);
+            CanUseSelfTest = info.Supports(DeviceCapability.SelfTest);
+
+            // Odpytanie od razu, gdy zdolność dopiero co się pojawiła (pierwszy GET_INFO po wgraniu nowego
+            // obrazu) — operator nie musi wiedzieć, że ma kliknąć "Odśwież", żeby zobaczyć nowy widok.
+            if (listParamsWereUnavailable && CanUseListParams) _ = Client.ListParamsAsync();
+            if (listChannelsWereUnavailable && CanUseListChannels) _ = Client.ListChannelsAsync();
+            if (statusExtWasUnavailable && CanUseStatusExt) _ = Client.GetStatusExtAsync();
+            if (sensorsWereUnavailable && CanUseSensors) _ = Client.ListSensorsAsync();
+            if (paramsWereUnavailable && CanUseParams) _ = ReadAllParamsAsync();
         }
 
         FirmwareCompatWarning = BuildCompatWarning(info, protoMismatch, fwMajorMismatch, deviceTypeMismatch);
@@ -206,11 +242,21 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
         if (idx < 0 || idx >= DashboardTiles.Count) return;
         var tile = DashboardTiles[idx];
         tile.IsValid = t.Valid;
+        tile.IsClamped = t.Clamped;
         if (t.Valid)
         {
             tile.Value = t.Value * info.Scale;
             tile.LastUpdate = DateTimeOffset.Now;
         }
+    }
+
+    /// <summary>LIST_CHANNELS — oznaczenie kanałów aktywnych zamiast stałej listy (zgłoszenie obraz E2, punkt 3: kanały IMU 0x66–0x69 są nieaktywne).</summary>
+    private void OnChannelsList(object? sender, IReadOnlyDictionary<byte, bool> map)
+    {
+        var channels = Enum.GetValues<CanGnssNodeChannel>();
+        for (var i = 0; i < channels.Length && i < DashboardTiles.Count; i++)
+            if (map.TryGetValue((byte)channels[i], out var active))
+                DashboardTiles[i].IsActive = active;
     }
 
     #endregion
@@ -261,13 +307,114 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
 
     #endregion
 
+    #region Parametry (PARAMS_NV, LIST_PARAMS, CAL_LOCK)
+
+    public ObservableCollection<ParamEditRowVm> Params { get; } = [];
+    private readonly Dictionary<byte, ParamEditRowVm> _paramById = [];
+
+    private void InitParams()
+    {
+        foreach (var p in CanGnssNodeParams.All)
+        {
+            var row = new ParamEditRowVm(p, WriteParamAsync);
+            _paramById[p.Id] = row;
+            Params.Add(row);
+        }
+    }
+
+    private async Task WriteParamAsync(ParamDescriptor descriptor, double value) => await Client.WriteParamAsync(descriptor, value);
+
+    [RelayCommand]
+    private async Task ReadAllParams() => await ReadAllParamsAsync();
+
+    private async Task ReadAllParamsAsync()
+    {
+        foreach (var p in CanGnssNodeParams.All)
+        {
+            await Client.ReadParamAsync(p.Id);
+            await Task.Delay(10); // przerwa między ramkami — nie zalewamy magistrali
+        }
+    }
+
+    [RelayCommand] private Task SaveConfig() => Client.SaveConfigAsync();
+
+    [RelayCommand]
+    private async Task LoadDefaults()
+    {
+        if (MessageBox.Show("Przywrócić domyślne wartości wszystkich parametrów na urządzeniu?", "Wartości domyślne",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        await Client.LoadDefaultsAsync();
+        await ReadAllParamsAsync();
+    }
+
+    private void OnResponse(object? sender, ResponseMessage r)
+    {
+        if (r.Opcode == (byte)CanGnssNodeReqOp.ReadParam && r.Status == StatusCode.Ok && r.Data.Length > 0 && _paramById.TryGetValue(r.Arg, out var row))
+            row.ApplyDeviceValue(ParamCodec.Decode(row.Descriptor.Type, r.Data));
+    }
+
+    /// <summary>LIST_PARAMS — wiersze, których węzeł jeszcze nie zgłasza (zestaw rośnie w E3/E4/E5), są przyciemnione zamiast ukryte.</summary>
+    private void OnParamsList(object? sender, IReadOnlyDictionary<byte, (byte Type, byte Flags)> map)
+    {
+        foreach (var (id, row) in _paramById)
+            row.IsListed = map.ContainsKey(id);
+    }
+
+    #endregion
+
+    #region Czujniki (SENSORS, LIST_SENSORS, READ_SENSOR)
+
+    public ObservableCollection<SensorRowVm> SensorRows { get; } = [];
+    private readonly Dictionary<CanGnssNodeSensor, SensorRowVm> _sensorByKind = [];
+
+    private void InitSensors()
+    {
+        foreach (var sensor in Enum.GetValues<CanGnssNodeSensor>())
+        {
+            var row = new SensorRowVm(CanGnssNodeTables.SensorNames[sensor], sensor, () => Client.ReadSensorAsync(sensor));
+            _sensorByKind[sensor] = row;
+            SensorRows.Add(row);
+        }
+    }
+
+    [RelayCommand] private Task RefreshSensors() => Client.ListSensorsAsync();
+
+    // sensor_status_codes (common.yaml): PRESENT=0, ABSENT=1, FAULT=2, DISABLED=3.
+    private static string DescribeSensorStatus(byte status) => status switch
+    {
+        0 => "obecny",
+        1 => "nieobecny",
+        2 => "awaria",
+        3 => "wyłączony",
+        _ => $"0x{status:X2}",
+    };
+
+    private void OnSensorsList(object? sender, IReadOnlyDictionary<byte, byte> map)
+    {
+        foreach (var (sensor, row) in _sensorByKind)
+            if (map.TryGetValue((byte)sensor, out var status))
+                row.Status = DescribeSensorStatus(status);
+    }
+
+    private void OnSensorReadings(object? sender, (CanGnssNodeSensor Sensor, IReadOnlyList<CanGnssNodeSensorReading> Readings) e)
+    {
+        if (_sensorByKind.TryGetValue(e.Sensor, out var row))
+            row.ApplyReadings(e.Readings.Select(r => (r.Quantity, r.Value, r.Unit)).ToList());
+    }
+
+    #endregion
+
     #region Status
 
     public ObservableCollection<FlagIndicatorVm> SysFlagIndicators { get; } = [];
     public ObservableCollection<FlagIndicatorVm> ErrFlagIndicators { get; } = [];
+    public ObservableCollection<FlagIndicatorVm> Err2FlagIndicators { get; } = [];
     [ObservableProperty] private bool _isCritical;
     [ObservableProperty] private int _healthySensorCount;
     [ObservableProperty] private string _countersText = "brak danych (wyślij GET_COUNTERS)";
+    [ObservableProperty] private string _statusExtText = "brak danych (wyślij GET_STATUS_EXT)";
+    [ObservableProperty] private string _selfTestText = "brak danych (wyślij SELF_TEST)";
+    [ObservableProperty] private bool _isSelfTesting;
 
     private void InitStatusFlags()
     {
@@ -281,10 +428,25 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
             if (f == DeviceErrFlags.None) continue;
             ErrFlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeErrFlag(f), IsDanger = true });
         }
+        foreach (var f in Enum.GetValues<DeviceErr2Flags>())
+        {
+            if (f == DeviceErr2Flags.None) continue;
+            Err2FlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeErr2Flag(f), IsDanger = true });
+        }
     }
 
     [RelayCommand] private Task RefreshStatus() => Client.GetStatusAsync();
     [RelayCommand] private Task RefreshCounters() => Client.GetCountersAsync();
+    [RelayCommand] private Task RefreshStatusExt() => Client.GetStatusExtAsync();
+
+    [RelayCommand]
+    private async Task SelfTest()
+    {
+        IsSelfTesting = true;
+        SelfTestText = "autotest w toku...";
+        try { await Client.SelfTestAsync(); }
+        finally { IsSelfTesting = false; }
+    }
 
     [RelayCommand]
     private async Task ClearCounters()
@@ -313,6 +475,41 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
 
     private void OnCounters(object? sender, DeviceCounters c) =>
         CountersText = $"RX {c.RxFrames} / TX {c.TxFrames} ramek · TX odrzucone {c.TxDropped}, RX odrzucone {c.RxDropped} · bus-off {c.Busoff} · błędy I2C {c.I2cErr}";
+
+    private void OnStatusExt(object? sender, DeviceStatusExt ext)
+    {
+        foreach (var ind in Err2FlagIndicators)
+            ind.IsSet = ext.Err2Flags.HasFlag(Enum.Parse<DeviceErr2Flags>(ind.Name));
+
+        var timeSource = ext.HasNoTimeSource ? "brak" : ext.TimeSourceIsHost ? "host (0xFE)" : $"węzeł 0x{ext.TimeSource:X2}";
+        var timeAge = ext.TimeAgeS == 0xFFFF ? "—" : $"{ext.TimeAgeS} s";
+        StatusExtText = $"uptime {ext.UptimeS} s · start #{ext.BootCount} · ostatnia usterka: {DescribeCpuFault(ext.LastFaultCode)} · " +
+                         $"POST: {DescribeBitmap(ext.PostMask, PostMaskBits, "OK")} · źródło czasu: {timeSource} (wiek {timeAge})";
+    }
+
+    private void OnSelfTest(object? sender, byte postMask) =>
+        SelfTestText = postMask == 0 ? "OK — wszystko sprawne" : $"NIESPRAWNE: {DescribeBitmap(postMask, PostMaskBits, "OK")} (0x{postMask:X2})";
+
+    private static string DescribeCpuFault(CpuFaultCode f) => f switch
+    {
+        CpuFaultCode.None => "brak",
+        CpuFaultCode.Nmi => "NMI",
+        CpuFaultCode.Hard => "HARD",
+        CpuFaultCode.Mem => "MEM",
+        CpuFaultCode.Bus => "BUS",
+        CpuFaultCode.Usage => "USAGE",
+        CpuFaultCode.FlashEcc => "FLASH_ECC",
+        _ => f.ToString(),
+    };
+
+    private static string DescribeErr2Flag(DeviceErr2Flags f) => f switch
+    {
+        DeviceErr2Flags.AddrConflict => "Wykryto inny węzeł o tym samym adresie — telemetria wstrzymana",
+        DeviceErr2Flags.CalLocked => "Parametry kalibracyjne zablokowane (CAL_LOCK=1)",
+        DeviceErr2Flags.TimeUnsynced => "RTC nie był synchronizowany od startu",
+        DeviceErr2Flags.ResetLoop => "Wykryto pętlę resetów",
+        _ => "",
+    };
 
     private static string DescribeSysFlag(DeviceSysFlags f) => f switch
     {
@@ -427,8 +624,34 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
             $"Diagnostyka cykliczna — uptime {BitConverter.ToUInt16(data, 0)} s, BUSOFF {data[2]}, I2C_ERR {data[3]}, " +
             $"CAN_DROP {data[4]}, czujniki {data[5]}, flagi: {DescribeBitmap(data[6], HeartbeatFlagBits, "brak")}",
         nameof(CanGnssNodeEventCode.Heartbeat) => "Diagnostyka cykliczna",
+        // event_payloads: [0]SYS [1]ERR — te same bitmapy co GET_STATUS, w chwili narastającego zbocza ERR.CRITICAL.
+        nameof(CanGnssNodeEventCode.CriticalAlarm) when data.Length >= 2 =>
+            $"BŁĄD KRYTYCZNY — SYS: {DescribeFlagsBitmap(Enum.GetValues<DeviceSysFlags>(), f => f != DeviceSysFlags.None && (data[0] & (byte)f) != 0, DescribeSysFlag)}, " +
+            $"ERR: {DescribeFlagsBitmap(Enum.GetValues<DeviceErrFlags>(), f => f != DeviceErrFlags.None && (data[1] & (byte)f) != 0, DescribeErrFlag)}",
+        nameof(CanGnssNodeEventCode.CriticalAlarm) => "BŁĄD KRYTYCZNY",
+        // event_payloads.ADDR_CONFLICT: [0]NODE — adres, pod którym wykryto drugi węzeł.
+        nameof(CanGnssNodeEventCode.AddrConflict) when data.Length >= 1 =>
+            $"KONFLIKT ADRESÓW — inny węzeł pod adresem 0x{data[0]:X2}. Telemetria wstrzymana, komendy nadal obsługiwane.",
+        nameof(CanGnssNodeEventCode.AddrConflict) => "KONFLIKT ADRESÓW",
+        // event_payloads.CONFIG_CHANGED: [0]PARAM_ID [1]SOURCE
+        nameof(CanGnssNodeEventCode.ConfigChanged) when data.Length >= 2 =>
+            $"Zmieniono parametr {DescribeParamName(data[0])} — źródło: {DescribeConfigSource(data[1])}",
+        nameof(CanGnssNodeEventCode.ConfigChanged) => "Zmieniono parametr",
         _ => "",
     };
+
+    private static string DescribeFlagsBitmap<TFlag>(TFlag[] values, Func<TFlag, bool> isSet, Func<TFlag, string> describe) where TFlag : struct, Enum
+    {
+        var set = values.Where(isSet).Select(f => f.ToString()).ToList();
+        return set.Count == 0 ? "brak" : string.Join(" + ", set);
+    }
+
+    private static string DescribeParamName(byte id) =>
+        CanGnssNodeParams.All.FirstOrDefault(p => p.Id == id) is { } p ? p.Name : $"0x{id:X2}";
+
+    private static string DescribeConfigSource(byte source) => Enum.IsDefined(typeof(CanGnssNodeConfigSource), source)
+        ? ((CanGnssNodeConfigSource)source).ToString().ToUpperInvariant()
+        : $"0x{source:X2}";
 
     #endregion
 

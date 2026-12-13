@@ -10,13 +10,12 @@ namespace CanSensorHub.Modules.CanGnssNode.Protocol;
 /// węzłów. Tutaj opisane są wyłącznie elementy specyficzne: kanały telemetrii (pozycja/orientacja/
 /// zasilanie), czujniki własne i komendy GNSS (READ_FIX, GET_GNSS_TIME, GET_SKY, GNSS_RESTART).
 ///
-/// Etap 2a (ten port): to, co obraz uruchomieniowy E1 faktycznie nadaje — telemetria, zdarzenia
-/// uniwersalne (BOOT/HEARTBEAT/SENSOR_FAULT/SENSOR_BACK/BUS_RECOVERED), komendy warstwy uniwersalnej
-/// ograniczone do tych, które E1 obsługuje (CAPABILITIES obrazu = 0x00020119: TELEMETRY, RTC,
-/// BOOTLOADER, COUNTERS, GNSS — stąd brak READ_SENSOR/LIST_SENSORS/parametrów/LIST_PARAMS tutaj: węzeł
-/// ich jeszcze nie zgłasza). Etap 2b (IMU, MAG_CAL, parametry, wzorzec czasu) dochodzi, gdy węzeł
-/// zacznie zgłaszać odpowiednie bity CAPABILITIES — patrz
-/// .local/zgloszenia/2026-12-13-CanGnssNode-obsluga-aplikacji.md.
+/// Etap 2a (CAPABILITIES E1 = 0x00020119) pokrył telemetrię, zdarzenia uniwersalne podstawowe i komendy
+/// GNSS własne. Obraz E2 (zgłoszenie 2026-12-13-CanGnssNode-obraz-E2.md; CAPABILITIES = 0x000237FF) dodaje
+/// SENSORS, PARAMS_NV, TIME_SYNC, LIST_PARAMS, LIST_CHANNELS, SELF_TEST, CAL_LOCK, ADDR_CONFLICT_DETECT,
+/// STATUS_EXT — stąd tutaj: parametry, LIST_PARAMS/LIST_CHANNELS, LIST_SENSORS/READ_SENSOR,
+/// GET_STATUS_EXT, SELF_TEST, i nowe zdarzenia (CONFIG_CHANGED/CRITICAL_ALARM/ADDR_CONFLICT). TIME_SOURCE
+/// (bit 20) i IMU/zdarzenia własne 0x80-0x85 dochodzą dopiero w E4 — poza zakresem.
 /// </summary>
 public static class CanGnssNodeNodes
 {
@@ -113,18 +112,28 @@ public enum CanGnssNodeSensor : byte
 
 public enum CanGnssNodeReqOp : byte
 {
-    // --- warstwa uniwersalna (CanBusCommon/protocol/common.yaml) — tylko to, co obraz E1 obsługuje ---
+    // --- warstwa uniwersalna (CanBusCommon/protocol/common.yaml) ---
     Ping = 0x00,
     GetInfo = 0x01,
     ReadAvg = 0x02,
+    ReadSensor = 0x03,
+    ReadParam = 0x04,
+    WriteParam = 0x05,
+    ListSensors = 0x06,
+    SaveConfig = 0x07,
+    LoadDefaults = 0x08,
     GetTime = 0x09,
     SetTime = 0x0A,
     GetStatus = 0x0B,
     Reset = 0x0C,
     EnterBootloader = 0x0D,
     GetCapabilities = 0x12,
+    ListParams = 0x13,
+    ListChannels = 0x14,
     GetCounters = 0x16,
     /// <summary>Common practice (0x20-0x7F), nie uniwersalna (0x00-0x1F) — patrz common.yaml's common_practice_opcodes.</summary>
+    GetStatusExt = 0x20,
+    SelfTest = 0x21,
     ClearCounters = 0x22,
 
     // --- komendy własne węzła (device.yaml's device_opcodes, zakres 0x80..0xFF) ---
@@ -134,15 +143,60 @@ public enum CanGnssNodeReqOp : byte
     GnssRestart = 0x83,
 }
 
-/// <summary>Zdarzenia dekodowane w Etapie 2a — podzbiór warstwy uniwersalnej, który obraz E1 faktycznie nadaje.</summary>
+/// <summary>Zdarzenia dekodowane do obrazu E2 — podzbiór warstwy uniwersalnej, który ten obraz faktycznie nadaje. Zdarzenia własne 0x80-0x85 (fix/sytuacja/wstrząs/spadek/przechył) dochodzą z E4-E5.</summary>
 public enum CanGnssNodeEventCode : byte
 {
     Boot = 0x01,
+    CriticalAlarm = 0x09,
     SensorFault = 0x04,
     SensorBack = 0x05,
     BusRecovered = 0x06,
     Heartbeat = 0x07,
+    AddrConflict = 0x0D,
+    ConfigChanged = 0x0E,
 }
+
+/// <summary>event_payloads.CONFIG_CHANGED.SOURCE — skąd przyszła zmiana parametru (warstwa uniwersalna, wspólne dla każdego węzła).</summary>
+public enum CanGnssNodeConfigSource : byte
+{
+    Can = 0,
+    Local = 1,
+    Auto = 2,
+}
+
+/// <summary>
+/// Wielkości dostępne przez READ_SENSOR — unia kanałów telemetrii (GNSS zgłasza te same wielkości co
+/// nadaje w telemetrii, ORIENTATION też) z device.yaml's <c>quantities:</c> (ACCEL_X/Y/Z, MAG_X/Y/Z —
+/// FXOS8700CQ, poza kanałami telemetrii). Osobny enum od <see cref="CanGnssNodeChannel"/>, mimo
+/// pokrywających się wartości liczbowych — ten sam wzorzec co MpswpQuantity/MpswpChannel w MPSWP.
+/// </summary>
+public enum CanGnssNodeQuantity : byte
+{
+    McuTemp = 0x0A,
+    Vdda = 0x0B,
+    SupplyVoltage = 0x12,
+    SupplyCurrent = 0x13,
+    Latitude = 0x50,
+    Longitude = 0x51,
+    Altitude = 0x52,
+    Speed = 0x53,
+    Course = 0x54,
+    Satellites = 0x55,
+    Hdop = 0x56,
+    FixType = 0x57,
+    AccelX = 0x60,
+    AccelY = 0x61,
+    AccelZ = 0x62,
+    MagX = 0x63,
+    MagY = 0x64,
+    MagZ = 0x65,
+    Pitch = 0x66,
+    Roll = 0x67,
+    HeadingMag = 0x68,
+    MotionState = 0x69,
+}
+
+public sealed record QuantityInfo(string Label, string Unit, double Scale);
 
 public static class CanGnssNodeEventSource
 {
@@ -185,11 +239,11 @@ public static class CanGnssNodeTables
         [CanGnssNodeChannel.McuTemp] = new("Temp. MCU", "°C", 0.01, "Temperatura złącza MCU"),
         [CanGnssNodeChannel.Vdda] = new("VDDA", "V", 0.001, "Napięcie zasilania analogowego"),
         [CanGnssNodeChannel.SupplyVoltage] = new("Napięcie zasilania", "V", 0.001, "VIN_SENSE"),
-        [CanGnssNodeChannel.SupplyCurrent] = new("Prąd zasilania", "A", 0.000001, "INA186 — RANGE_WARN = nasycenie wzmacniacza",
+        [CanGnssNodeChannel.SupplyCurrent] = new("Prąd zasilania", "A", 0.000001, "INA186 — od E2 flaga CLAMPED = nasycenie wzmacniacza (było błędnie RANGE_WARN w E1)",
             DisplayScale: 1000.0, DisplayUnit: "mA"),
         [CanGnssNodeChannel.Latitude] = new("Szerokość geogr.", "deg", 0.0000001, "WGS84, dodatnia = północ"),
         [CanGnssNodeChannel.Longitude] = new("Długość geogr.", "deg", 0.0000001, "WGS84, dodatnia = wschód"),
-        [CanGnssNodeChannel.Altitude] = new("Wysokość", "m", 0.01, "Nad elipsoidą WGS84"),
+        [CanGnssNodeChannel.Altitude] = new("Wysokość (elipsoida)", "m", 0.01, "Nad elipsoidą WGS84 — od E2 (E1 podawał wysokość nad geoidą)"),
         [CanGnssNodeChannel.Speed] = new("Prędkość", "m/s", 0.01, "Względem ziemi"),
         [CanGnssNodeChannel.Course] = new("Kurs", "deg", 0.01, "Kurs nad ziemią (0..360)"),
         [CanGnssNodeChannel.Satellites] = new("Satelity", "-", 1.0, "Użyte w rozwiązaniu"),
@@ -230,6 +284,44 @@ public static class CanGnssNodeTables
         CanGnssNodeSensor.Gnss, CanGnssNodeSensor.Fxos8700Cq, CanGnssNodeSensor.Orientation,
         CanGnssNodeSensor.SupplyMon, CanGnssNodeSensor.Mcu,
     ];
+
+    public static readonly IReadOnlyDictionary<CanGnssNodeQuantity, QuantityInfo> Quantities = new Dictionary<CanGnssNodeQuantity, QuantityInfo>
+    {
+        [CanGnssNodeQuantity.McuTemp] = new("Temp. MCU", "°C", 0.01),
+        [CanGnssNodeQuantity.Vdda] = new("VDDA", "V", 0.001),
+        [CanGnssNodeQuantity.SupplyVoltage] = new("Napięcie zasilania", "V", 0.001),
+        [CanGnssNodeQuantity.SupplyCurrent] = new("Prąd zasilania", "A", 0.000001),
+        [CanGnssNodeQuantity.Latitude] = new("Szerokość geogr.", "deg", 0.0000001),
+        [CanGnssNodeQuantity.Longitude] = new("Długość geogr.", "deg", 0.0000001),
+        [CanGnssNodeQuantity.Altitude] = new("Wysokość (elipsoida)", "m", 0.01),
+        [CanGnssNodeQuantity.Speed] = new("Prędkość", "m/s", 0.01),
+        [CanGnssNodeQuantity.Course] = new("Kurs", "deg", 0.01),
+        [CanGnssNodeQuantity.Satellites] = new("Satelity", "-", 1.0),
+        [CanGnssNodeQuantity.Hdop] = new("HDOP", "-", 0.01),
+        [CanGnssNodeQuantity.FixType] = new("Typ rozwiązania", "-", 1.0),
+        [CanGnssNodeQuantity.AccelX] = new("Przyspieszenie X", "m/s²", 0.001),
+        [CanGnssNodeQuantity.AccelY] = new("Przyspieszenie Y", "m/s²", 0.001),
+        [CanGnssNodeQuantity.AccelZ] = new("Przyspieszenie Z", "m/s²", 0.001),
+        [CanGnssNodeQuantity.MagX] = new("Pole magn. X", "µT", 0.01),
+        [CanGnssNodeQuantity.MagY] = new("Pole magn. Y", "µT", 0.01),
+        [CanGnssNodeQuantity.MagZ] = new("Pole magn. Z", "µT", 0.01),
+        [CanGnssNodeQuantity.Pitch] = new("Pochylenie", "deg", 0.01),
+        [CanGnssNodeQuantity.Roll] = new("Przechylenie", "deg", 0.01),
+        [CanGnssNodeQuantity.HeadingMag] = new("Kurs magnetyczny", "deg", 0.01),
+        [CanGnssNodeQuantity.MotionState] = new("Stan ruchu", "-", 1.0),
+    };
+
+    /// <summary>Które wielkości dany czujnik zgłasza przez READ_SENSOR — device.yaml's <c>sensors:</c>/<c>quantities:</c>. ORIENTATION jest "nieobecny" w E2 (brak FXOS do policzenia orientacji), więc jego READ_SENSOR zwraca ERR_SENSOR_ABSENT mimo zadeklarowanych wielkości.</summary>
+    public static readonly IReadOnlyDictionary<CanGnssNodeSensor, IReadOnlyList<CanGnssNodeQuantity>> SensorProvides = new Dictionary<CanGnssNodeSensor, IReadOnlyList<CanGnssNodeQuantity>>
+    {
+        [CanGnssNodeSensor.Gnss] = [CanGnssNodeQuantity.Latitude, CanGnssNodeQuantity.Longitude, CanGnssNodeQuantity.Altitude,
+            CanGnssNodeQuantity.Speed, CanGnssNodeQuantity.Course, CanGnssNodeQuantity.Satellites, CanGnssNodeQuantity.Hdop, CanGnssNodeQuantity.FixType],
+        [CanGnssNodeSensor.Fxos8700Cq] = [CanGnssNodeQuantity.AccelX, CanGnssNodeQuantity.AccelY, CanGnssNodeQuantity.AccelZ,
+            CanGnssNodeQuantity.MagX, CanGnssNodeQuantity.MagY, CanGnssNodeQuantity.MagZ],
+        [CanGnssNodeSensor.Orientation] = [CanGnssNodeQuantity.Pitch, CanGnssNodeQuantity.Roll, CanGnssNodeQuantity.HeadingMag, CanGnssNodeQuantity.MotionState],
+        [CanGnssNodeSensor.SupplyMon] = [CanGnssNodeQuantity.SupplyVoltage, CanGnssNodeQuantity.SupplyCurrent],
+        [CanGnssNodeSensor.Mcu] = [CanGnssNodeQuantity.McuTemp, CanGnssNodeQuantity.Vdda],
+    };
 }
 
 /// <summary>Canonical UPPER_SNAKE names (matching device.yaml/quantities registry) used as live-value-store keys.</summary>
@@ -264,6 +356,33 @@ public static class CanGnssNodeNames
         CanGnssNodeSensor.Fxos8700Cq => "FXOS8700CQ",
         CanGnssNodeSensor.Orientation => "ORIENTATION",
         _ => s.ToString(),
+    };
+
+    public static string Of(CanGnssNodeQuantity q) => q switch
+    {
+        CanGnssNodeQuantity.McuTemp => "MCU_TEMP",
+        CanGnssNodeQuantity.Vdda => "VDDA",
+        CanGnssNodeQuantity.SupplyVoltage => "SUPPLY_VOLTAGE",
+        CanGnssNodeQuantity.SupplyCurrent => "SUPPLY_CURRENT",
+        CanGnssNodeQuantity.Latitude => "LATITUDE",
+        CanGnssNodeQuantity.Longitude => "LONGITUDE",
+        CanGnssNodeQuantity.Altitude => "ALTITUDE",
+        CanGnssNodeQuantity.Speed => "SPEED",
+        CanGnssNodeQuantity.Course => "COURSE",
+        CanGnssNodeQuantity.Satellites => "SATELLITES",
+        CanGnssNodeQuantity.Hdop => "HDOP",
+        CanGnssNodeQuantity.FixType => "FIX_TYPE",
+        CanGnssNodeQuantity.AccelX => "ACCEL_X",
+        CanGnssNodeQuantity.AccelY => "ACCEL_Y",
+        CanGnssNodeQuantity.AccelZ => "ACCEL_Z",
+        CanGnssNodeQuantity.MagX => "MAG_X",
+        CanGnssNodeQuantity.MagY => "MAG_Y",
+        CanGnssNodeQuantity.MagZ => "MAG_Z",
+        CanGnssNodeQuantity.Pitch => "PITCH",
+        CanGnssNodeQuantity.Roll => "ROLL",
+        CanGnssNodeQuantity.HeadingMag => "HEADING_MAG",
+        CanGnssNodeQuantity.MotionState => "MOTION_STATE",
+        _ => q.ToString(),
     };
 }
 

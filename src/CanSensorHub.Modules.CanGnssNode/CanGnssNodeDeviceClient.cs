@@ -83,6 +83,9 @@ public sealed record CanGnssNodeSkyStatus(byte SatsInView, byte SatsUsed, byte C
         d[0], d[1], d[2], d[3], BitConverter.ToUInt16(d, 4) * 0.01, BitConverter.ToUInt16(d, 6) * 0.01);
 }
 
+/// <summary>One quantity reading from READ_SENSOR — record_layouts.sensor_reading (6 B: QTY, VALUE, READING_STATUS), status ignored for display (CanGnssNode doesn't declare RANGE_LIMITS, so it's always OK in practice).</summary>
+public sealed record CanGnssNodeSensorReading(CanGnssNodeQuantity Quantity, double Value, string Unit, byte Status);
+
 /// <summary>
 /// Typed request/response layer for one CanGnssNode instance, built on the shared envelope codec —
 /// identical structure to MpswpDeviceClient/MpccDeviceClient. Etap 2a only (see CanGnssNodeProtocol.cs):
@@ -106,6 +109,12 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     public event EventHandler<CanGnssNodeFixSnapshot>? FixReceived;
     public event EventHandler<CanGnssNodeGnssTime>? GnssTimeReceived;
     public event EventHandler<CanGnssNodeSkyStatus>? SkyReceived;
+    public event EventHandler<DeviceStatusExt>? StatusExtReceived;
+    public event EventHandler<IReadOnlyDictionary<byte, (byte Type, byte Flags)>>? ParamsListReceived;
+    public event EventHandler<IReadOnlyDictionary<byte, bool>>? ChannelsListReceived;
+    public event EventHandler<IReadOnlyDictionary<byte, byte>>? SensorsListReceived;
+    public event EventHandler<(CanGnssNodeSensor Sensor, IReadOnlyList<CanGnssNodeSensorReading> Readings)>? SensorReadingsReceived;
+    public event EventHandler<byte>? SelfTestReceived;
     public event EventHandler<string>? Error;
 
     public CanGnssNodeDeviceClient(CanBusService bus, byte nodeId)
@@ -169,6 +178,10 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
         {
             GnssTimeReceived?.Invoke(this, CanGnssNodeGnssTime.Parse(r.Data));
         }
+        else if (r.Opcode == (byte)CanGnssNodeReqOp.SelfTest && r.Status == StatusCode.Ok && r.Data.Length >= 1)
+        {
+            SelfTestReceived?.Invoke(this, r.Data[0]);
+        }
         ResponseReceived?.Invoke(this, r);
     }
 
@@ -194,6 +207,49 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
         {
             SkyReceived?.Invoke(this, CanGnssNodeSkyStatus.Parse(data));
         }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.GetStatusExt && data.Length >= 13)
+        {
+            StatusExtReceived?.Invoke(this, DeviceStatusExt.Parse(data));
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.ListParams)
+        {
+            // record_layouts.param_entry: ID u8, TYPE u8, FLAGS u8 — 3 B/rekord, bez dopełnienia segmentu.
+            var map = new Dictionary<byte, (byte Type, byte Flags)>();
+            for (var i = 0; i + 3 <= data.Length; i += 3)
+                map[data[i]] = (data[i + 1], data[i + 2]);
+            ParamsListReceived?.Invoke(this, map);
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.ListChannels)
+        {
+            // record_layouts.channel_entry: QUANTITY u8, FLAGS u8 (bit0 = aktywny) — 2 B/rekord.
+            var map = new Dictionary<byte, bool>();
+            for (var i = 0; i + 2 <= data.Length; i += 2)
+                map[data[i]] = (data[i + 1] & 0x01) != 0;
+            ChannelsListReceived?.Invoke(this, map);
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.ListSensors)
+        {
+            // record_layouts.sensor_entry: SENSOR u8, STATUS u8 (sensor_status_codes) — 2 B/rekord.
+            var map = new Dictionary<byte, byte>();
+            for (var i = 0; i + 2 <= data.Length; i += 2)
+                map[data[i]] = data[i + 1];
+            SensorsListReceived?.Invoke(this, map);
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.ReadSensor)
+        {
+            // record_layouts.sensor_reading: QTY u8, VALUE i32 LE, READING_STATUS u8 — 6 B/rekord.
+            var readings = new List<CanGnssNodeSensorReading>();
+            for (var i = 0; i + 6 <= data.Length; i += 6)
+            {
+                var qtyByte = data[i];
+                var raw = BitConverter.ToInt32(data, i + 1);
+                var status = data[i + 5];
+                if (Enum.IsDefined(typeof(CanGnssNodeQuantity), qtyByte) && CanGnssNodeTables.Quantities.TryGetValue((CanGnssNodeQuantity)qtyByte, out var qi))
+                    readings.Add(new CanGnssNodeSensorReading((CanGnssNodeQuantity)qtyByte, raw * qi.Scale, qi.Unit, status));
+            }
+            if (Enum.IsDefined(typeof(CanGnssNodeSensor), seg.Arg))
+                SensorReadingsReceived?.Invoke(this, ((CanGnssNodeSensor)seg.Arg, readings));
+        }
     }
 
     private static CanGnssNodeRtcTime ParseTime(byte[] d) => new(d[0], d[1], d[2], d[3], d[4], 2000 + d[5], d[6]);
@@ -217,6 +273,19 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     public Task GetCapabilitiesAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetCapabilities, ct: ct);
     public Task GetCountersAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetCounters, ct: ct);
     public Task ClearCountersAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ClearCounters, ct: ct);
+
+    public Task ReadParamAsync(byte paramId, CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadParam, paramId, ct: ct);
+    public Task WriteParamAsync(ParamDescriptor param, double value, CancellationToken ct = default) =>
+        Send(CanGnssNodeReqOp.WriteParam, param.Id, ParamCodec.Encode(param.Type, value), ct);
+    public Task SaveConfigAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.SaveConfig, ct: ct);
+    public Task LoadDefaultsAsync(CancellationToken ct = default) =>
+        Send(CanGnssNodeReqOp.LoadDefaults, data: new byte[] { CommandGuard.LoadDefaults }, ct: ct);
+    public Task ListParamsAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ListParams, ct: ct);
+    public Task ListChannelsAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ListChannels, ct: ct);
+    public Task ListSensorsAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ListSensors, ct: ct);
+    public Task ReadSensorAsync(CanGnssNodeSensor sensor, CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadSensor, (byte)sensor, ct: ct);
+    public Task GetStatusExtAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetStatusExt, ct: ct);
+    public Task SelfTestAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.SelfTest, ct: ct);
 
     public Task ReadFixAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadFix, ct: ct);
     public Task GetGnssTimeAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetGnssTime, ct: ct);
