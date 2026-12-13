@@ -8,13 +8,14 @@ namespace CanSensorHub.Modules.CanGeigerProbe.Protocol;
 /// CanSensorHub.Core.Protocol. Tutaj: kanały telemetrii (CPM/moc dawki/HV/zasilanie), czujniki, i komendy
 /// własne generatora HV i toru zliczania.
 ///
-/// Etap "część A" (ten port, zgłoszenie 2026-12-13-CanGeigerProbe-modul-etap2.md): to, co obraz E1
-/// faktycznie nadaje (CAPABILITIES = 0x00000119: TELEMETRY, RTC, BOOTLOADER, COUNTERS — stąd brak
-/// READ_SENSOR/LIST_SENSORS/parametrów tutaj). RESET_DOSE (0x80) jest celowo pominięte: zgłoszenie samo
-/// umieszcza je w części "C. Później (E4-E6 węzła)", nie w części A — dawka skumulowana nie ma dziś sensu
-/// zerować, skoro generator HV jeszcze nie działa (device.yaml: "Do uruchomienia generatora HV (etap E4)
-/// TUBE_HV, CPM, DOSE_RATE i DOSE_ACC nadawane sa z flaga VALID = 0"). Część B (parametry, LIST_PARAMS,
-/// GET_STATUS_EXT) dochodzi, gdy węzeł zacznie zgłaszać PARAMS_NV/LIST_PARAMS/STATUS_EXT w CAPABILITIES.
+/// Część A (zgłoszenie 2026-12-13-CanGeigerProbe-modul-etap2.md, zamknięte) pokryła to, co obraz E1
+/// nadawał (CAPABILITIES = 0x00000119). Część B (ten port, zgłoszenie
+/// 2026-12-13-CanGeigerProbe-modul-czesc-B.md): obraz app-v0.0-build5 (CAPABILITIES = 0x00002_7DD) doszedł
+/// o PARAMS_NV/LIST_PARAMS/LIST_CHANNELS/CAL_LOCK (build 3) i STATUS_EXT/SELF_TEST (build 5) — stąd
+/// parametry, LIST_PARAMS/LIST_CHANNELS, GET_STATUS_EXT, SELF_TEST tutaj. RESET_DOSE (0x80) jest wciąż
+/// celowo pominięte (patrz Część A: dawka skumulowana nie ma sensu, dopóki generator HV nie działa —
+/// dochodzi z RADIOMETRY, E4-E6). Część C (widok dozymetryczny, DOSE_ALARM/HV_FAULT, narzędzie
+/// charakterystyki plateau, symulator) zostaje otwarta do RADIOMETRY.
 /// </summary>
 public static class CanGeigerProbeNodes
 {
@@ -93,9 +94,17 @@ public enum CanGeigerProbeReqOp : byte
     GetStatus = 0x0B,
     Reset = 0x0C,
     EnterBootloader = 0x0D,
+    ReadParam = 0x04,
+    WriteParam = 0x05,
+    SaveConfig = 0x07,
+    LoadDefaults = 0x08,
     GetCapabilities = 0x12,
+    ListParams = 0x13,
+    ListChannels = 0x14,
     GetCounters = 0x16,
     /// <summary>Common practice (0x20-0x7F), nie uniwersalna — patrz common.yaml's common_practice_opcodes.</summary>
+    GetStatusExt = 0x20,
+    SelfTest = 0x21,
     ClearCounters = 0x22,
 
     // --- komendy własne węzła (device.yaml's device_opcodes, zakres 0x80..0xFF) ---
@@ -104,14 +113,20 @@ public enum CanGeigerProbeReqOp : byte
     GetHvStatus = 0x82,
 }
 
-/// <summary>Zdarzenia dekodowane w tej części — podzbiór warstwy uniwersalnej, który obraz E1 faktycznie nadaje. DOSE_ALARM/HV_FAULT (własne) dochodzą z E4-E6.</summary>
+/// <summary>
+/// Zdarzenia dekodowane do tej części — podzbiór warstwy uniwersalnej, który obraz build 5 faktycznie
+/// nadaje. DOSE_ALARM/HV_FAULT (własne, 0x80-0x81) dochodzą z RADIOMETRY (E4-E6).
+/// </summary>
 public enum CanGeigerProbeEventCode : byte
 {
     Boot = 0x01,
+    CriticalAlarm = 0x09,
     SensorFault = 0x04,
     SensorBack = 0x05,
     BusRecovered = 0x06,
     Heartbeat = 0x07,
+    AddrConflict = 0x0D,
+    ConfigChanged = 0x0E,
 }
 
 public static class CanGeigerProbeEventSource
@@ -126,6 +141,14 @@ public enum CanGeigerProbeHvState : byte
     SoftStart = 1,
     Regulating = 2,
     Fault = 3,
+}
+
+/// <summary>event_payloads.CONFIG_CHANGED.SOURCE — skąd przyszła zmiana parametru (warstwa uniwersalna, wspólne dla każdego węzła).</summary>
+public enum CanGeigerProbeConfigSource : byte
+{
+    Can = 0,
+    Local = 1,
+    Auto = 2,
 }
 
 public static class CanGeigerProbeTables

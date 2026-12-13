@@ -38,6 +38,7 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
 
         Client = new CanGeigerProbeDeviceClient(context.Bus, context.NodeId);
         Client.TelemetryReceived += OnTelemetry;
+        Client.ResponseReceived += OnResponse;
         Client.EventReceived += OnEvent;
         Client.InfoReceived += OnInfo;
         Client.DeviceStatusReceived += OnDeviceStatus;
@@ -45,10 +46,15 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
         Client.TimeReceived += OnTime;
         Client.RawCountsReceived += OnRawCounts;
         Client.HvStatusReceived += OnHvStatus;
+        Client.StatusExtReceived += OnStatusExt;
+        Client.ParamsListReceived += OnParamsList;
+        Client.ChannelsListReceived += OnChannelsList;
+        Client.SelfTestReceived += OnSelfTest;
         Client.Error += (_, msg) => AppendEventRow("ERROR", "-", msg);
 
         InitDashboard();
         InitStatusFlags();
+        InitParams();
 
         RootView = new CanGeigerProbeDeviceView { DataContext = this };
 
@@ -75,10 +81,15 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
     [ObservableProperty] private string _firmwareCompatWarning = "";
 
     // Bramkowanie widoku/odpytywania żywą wartością CAPABILITIES z ostatniego GET_INFO — nie stałą
-    // CanGeigerProbeCapabilities.Mask (to "cel" z device.yaml). Dziś E1 zgłasza tylko TELEMETRY/RTC/
-    // BOOTLOADER/COUNTERS.
+    // CanGeigerProbeCapabilities.Mask (to "cel" z device.yaml). Obraz build 5 zgłasza TELEMETRY/RTC/
+    // BOOTLOADER/COUNTERS/PARAMS_NV/LIST_PARAMS/LIST_CHANNELS/CAL_LOCK/STATUS_EXT/SELF_TEST (0x00002_7DD).
     [ObservableProperty] private bool _canUseRtc;
     [ObservableProperty] private bool _canUseCounters;
+    [ObservableProperty] private bool _canUseParams;
+    [ObservableProperty] private bool _canUseListParams;
+    [ObservableProperty] private bool _canUseListChannels;
+    [ObservableProperty] private bool _canUseStatusExt;
+    [ObservableProperty] private bool _canUseSelfTest;
 
     public bool HasFirmwareCompatWarning => !string.IsNullOrEmpty(FirmwareCompatWarning);
     public bool ShowExtendedInfoNote => !HasExtendedInfo;
@@ -158,6 +169,23 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
 
             CanUseRtc = info.Supports(DeviceCapability.Rtc);
             CanUseCounters = info.Supports(DeviceCapability.Counters);
+
+            var paramsWereUnavailable = !CanUseParams;
+            CanUseParams = info.Supports(DeviceCapability.ParamsNv);
+            var listParamsWereUnavailable = !CanUseListParams;
+            CanUseListParams = info.Supports(DeviceCapability.ListParams);
+            var listChannelsWereUnavailable = !CanUseListChannels;
+            CanUseListChannels = info.Supports(DeviceCapability.ListChannels);
+            var statusExtWasUnavailable = !CanUseStatusExt;
+            CanUseStatusExt = info.Supports(DeviceCapability.StatusExt);
+            CanUseSelfTest = info.Supports(DeviceCapability.SelfTest);
+
+            // Odpytanie od razu, gdy zdolność dopiero co się pojawiła (pierwszy GET_INFO po wgraniu nowego
+            // obrazu) — operator nie musi wiedzieć, że ma kliknąć "Odśwież", żeby zobaczyć nowy widok.
+            if (listParamsWereUnavailable && CanUseListParams) _ = Client.ListParamsAsync();
+            if (listChannelsWereUnavailable && CanUseListChannels) _ = Client.ListChannelsAsync();
+            if (statusExtWasUnavailable && CanUseStatusExt) _ = Client.GetStatusExtAsync();
+            if (paramsWereUnavailable && CanUseParams) _ = ReadAllParamsAsync();
         }
 
         FirmwareCompatWarning = BuildCompatWarning(info, protoMismatch, fwMajorMismatch, deviceTypeMismatch);
@@ -208,6 +236,70 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
             tile.Value = t.Value * info.Scale;
             tile.LastUpdate = DateTimeOffset.Now;
         }
+    }
+
+    /// <summary>LIST_CHANNELS — oznaczenie kanałów aktywnych zamiast stałej listy (zgłoszenie część B, punkt 2).</summary>
+    private void OnChannelsList(object? sender, IReadOnlyDictionary<byte, bool> map)
+    {
+        var channels = Enum.GetValues<CanGeigerProbeChannel>();
+        for (var i = 0; i < channels.Length && i < DashboardTiles.Count; i++)
+            if (map.TryGetValue((byte)channels[i], out var active))
+                DashboardTiles[i].IsActive = active;
+    }
+
+    #endregion
+
+    #region Parametry (PARAMS_NV, LIST_PARAMS, CAL_LOCK)
+
+    public ObservableCollection<ParamEditRowVm> Params { get; } = [];
+    private readonly Dictionary<byte, ParamEditRowVm> _paramById = [];
+
+    private void InitParams()
+    {
+        foreach (var p in CanGeigerProbeParams.All)
+        {
+            var row = new ParamEditRowVm(p, WriteParamAsync);
+            _paramById[p.Id] = row;
+            Params.Add(row);
+        }
+    }
+
+    private async Task WriteParamAsync(ParamDescriptor descriptor, double value) => await Client.WriteParamAsync(descriptor, value);
+
+    [RelayCommand]
+    private async Task ReadAllParams() => await ReadAllParamsAsync();
+
+    private async Task ReadAllParamsAsync()
+    {
+        foreach (var p in CanGeigerProbeParams.All)
+        {
+            await Client.ReadParamAsync(p.Id);
+            await Task.Delay(10); // przerwa między ramkami — nie zalewamy magistrali
+        }
+    }
+
+    [RelayCommand] private Task SaveConfig() => Client.SaveConfigAsync();
+
+    [RelayCommand]
+    private async Task LoadDefaults()
+    {
+        if (MessageBox.Show("Przywrócić domyślne wartości wszystkich parametrów na urządzeniu?", "Wartości domyślne",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        await Client.LoadDefaultsAsync();
+        await ReadAllParamsAsync();
+    }
+
+    private void OnResponse(object? sender, ResponseMessage r)
+    {
+        if (r.Opcode == (byte)CanGeigerProbeReqOp.ReadParam && r.Status == StatusCode.Ok && r.Data.Length > 0 && _paramById.TryGetValue(r.Arg, out var row))
+            row.ApplyDeviceValue(ParamCodec.Decode(row.Descriptor.Type, r.Data));
+    }
+
+    /// <summary>LIST_PARAMS — "sprawdzenie z LIST_PARAMS" (zgłoszenie część B, punkt 1): wiersze, których węzeł nie zgłasza, są przyciemnione zamiast ukryte, żeby było widać, że istnieją w device.yaml, ale ten obraz ich jeszcze nie udostępnia.</summary>
+    private void OnParamsList(object? sender, IReadOnlyDictionary<byte, (byte Type, byte Flags)> map)
+    {
+        foreach (var (id, row) in _paramById)
+            row.IsListed = map.ContainsKey(id);
     }
 
     #endregion
@@ -274,9 +366,13 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
 
     public ObservableCollection<FlagIndicatorVm> SysFlagIndicators { get; } = [];
     public ObservableCollection<FlagIndicatorVm> ErrFlagIndicators { get; } = [];
+    public ObservableCollection<FlagIndicatorVm> Err2FlagIndicators { get; } = [];
     [ObservableProperty] private bool _isCritical;
     [ObservableProperty] private int _healthySensorCount;
     [ObservableProperty] private string _countersText = "brak danych (wyślij GET_COUNTERS)";
+    [ObservableProperty] private string _statusExtText = "brak danych (wyślij GET_STATUS_EXT)";
+    [ObservableProperty] private string _selfTestText = "brak danych (wyślij SELF_TEST)";
+    [ObservableProperty] private bool _isSelfTesting;
 
     private void InitStatusFlags()
     {
@@ -290,10 +386,25 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
             if (f == DeviceErrFlags.None) continue;
             ErrFlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeErrFlag(f), IsDanger = true });
         }
+        foreach (var f in Enum.GetValues<DeviceErr2Flags>())
+        {
+            if (f == DeviceErr2Flags.None) continue;
+            Err2FlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeErr2Flag(f), IsDanger = true });
+        }
     }
 
     [RelayCommand] private Task RefreshStatus() => Client.GetStatusAsync();
     [RelayCommand] private Task RefreshCounters() => Client.GetCountersAsync();
+    [RelayCommand] private Task RefreshStatusExt() => Client.GetStatusExtAsync();
+
+    [RelayCommand]
+    private async Task SelfTest()
+    {
+        IsSelfTesting = true;
+        SelfTestText = "autotest w toku (~150 ms)...";
+        try { await Client.SelfTestAsync(); }
+        finally { IsSelfTesting = false; }
+    }
 
     [RelayCommand]
     private async Task ClearCounters()
@@ -322,6 +433,41 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
 
     private void OnCounters(object? sender, DeviceCounters c) =>
         CountersText = $"RX {c.RxFrames} / TX {c.TxFrames} ramek · TX odrzucone {c.TxDropped}, RX odrzucone {c.RxDropped} · bus-off {c.Busoff} · błędy I2C {c.I2cErr}";
+
+    private void OnStatusExt(object? sender, DeviceStatusExt ext)
+    {
+        foreach (var ind in Err2FlagIndicators)
+            ind.IsSet = ext.Err2Flags.HasFlag(Enum.Parse<DeviceErr2Flags>(ind.Name));
+
+        var timeSource = ext.HasNoTimeSource ? "brak" : ext.TimeSourceIsHost ? "host (0xFE)" : $"węzeł 0x{ext.TimeSource:X2}";
+        var timeAge = ext.TimeAgeS == 0xFFFF ? "—" : $"{ext.TimeAgeS} s";
+        StatusExtText = $"uptime {ext.UptimeS} s · start #{ext.BootCount} · ostatnia usterka: {DescribeCpuFault(ext.LastFaultCode)} · " +
+                         $"POST: {DescribeBitmap(ext.PostMask, PostMaskBits, "OK")} · źródło czasu: {timeSource} (wiek {timeAge})";
+    }
+
+    private void OnSelfTest(object? sender, byte postMask) =>
+        SelfTestText = postMask == 0 ? "OK — wszystko sprawne" : $"NIESPRAWNE: {DescribeBitmap(postMask, PostMaskBits, "OK")} (0x{postMask:X2})";
+
+    private static string DescribeCpuFault(CpuFaultCode f) => f switch
+    {
+        CpuFaultCode.None => "brak",
+        CpuFaultCode.Nmi => "NMI",
+        CpuFaultCode.Hard => "HARD",
+        CpuFaultCode.Mem => "MEM",
+        CpuFaultCode.Bus => "BUS",
+        CpuFaultCode.Usage => "USAGE",
+        CpuFaultCode.FlashEcc => "FLASH_ECC",
+        _ => f.ToString(),
+    };
+
+    private static string DescribeErr2Flag(DeviceErr2Flags f) => f switch
+    {
+        DeviceErr2Flags.AddrConflict => "Wykryto inny węzeł o tym samym adresie — telemetria wstrzymana",
+        DeviceErr2Flags.CalLocked => "Parametry kalibracyjne zablokowane (CAL_LOCK=1)",
+        DeviceErr2Flags.TimeUnsynced => "RTC nie był synchronizowany od startu",
+        DeviceErr2Flags.ResetLoop => "Wykryto pętlę resetów",
+        _ => "",
+    };
 
     private static string DescribeSysFlag(DeviceSysFlags f) => f switch
     {
@@ -426,7 +572,7 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
         nameof(CanGeigerProbeEventCode.Boot) when data.Length >= 6 =>
             $"Start węzła #{data[4]} — proto v{data[1]}, przyczyna resetu: {DescribeBitmap(data[0], ResetCauseBits, "brak (?)")} (0x{data[0]:X2})" +
             $", POST: {DescribeBitmap(data[5], PostMaskBits, "OK")}" +
-            (data[2] != 0 ? $", ostatnia usterka 0x{data[2]:X2} (×{data[3]})" : ""),
+            (data[2] != 0 ? $", ostatnia usterka: {DescribeCpuFault((CpuFaultCode)data[2])} (×{data[3]})" : ""),
         nameof(CanGeigerProbeEventCode.Boot) => "Start węzła",
         nameof(CanGeigerProbeEventCode.SensorFault) => "Awaria czujnika",
         nameof(CanGeigerProbeEventCode.SensorBack) => "Czujnik wrócił do sprawności",
@@ -436,8 +582,34 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
             $"Diagnostyka cykliczna — uptime {BitConverter.ToUInt16(data, 0)} s, BUSOFF {data[2]}, I2C_ERR {data[3]}, " +
             $"CAN_DROP {data[4]}, czujniki {data[5]}, flagi: {DescribeBitmap(data[6], HeartbeatFlagBits, "brak")}",
         nameof(CanGeigerProbeEventCode.Heartbeat) => "Diagnostyka cykliczna",
+        // event_payloads: [0]SYS [1]ERR — te same bitmapy co GET_STATUS, w chwili narastającego zbocza ERR.CRITICAL.
+        nameof(CanGeigerProbeEventCode.CriticalAlarm) when data.Length >= 2 =>
+            $"BŁĄD KRYTYCZNY — SYS: {DescribeFlagsBitmap(Enum.GetValues<DeviceSysFlags>(), f => f != DeviceSysFlags.None && (data[0] & (byte)f) != 0, DescribeSysFlag)}, " +
+            $"ERR: {DescribeFlagsBitmap(Enum.GetValues<DeviceErrFlags>(), f => f != DeviceErrFlags.None && (data[1] & (byte)f) != 0, DescribeErrFlag)}",
+        nameof(CanGeigerProbeEventCode.CriticalAlarm) => "BŁĄD KRYTYCZNY",
+        // event_payloads.ADDR_CONFLICT: [0]NODE — adres, pod którym wykryto drugi węzeł.
+        nameof(CanGeigerProbeEventCode.AddrConflict) when data.Length >= 1 =>
+            $"KONFLIKT ADRESÓW — inny węzeł pod adresem 0x{data[0]:X2}. Telemetria wstrzymana, komendy nadal obsługiwane.",
+        nameof(CanGeigerProbeEventCode.AddrConflict) => "KONFLIKT ADRESÓW",
+        // event_payloads.CONFIG_CHANGED: [0]PARAM_ID [1]SOURCE
+        nameof(CanGeigerProbeEventCode.ConfigChanged) when data.Length >= 2 =>
+            $"Zmieniono parametr {DescribeParamName(data[0])} — źródło: {DescribeConfigSource(data[1])}",
+        nameof(CanGeigerProbeEventCode.ConfigChanged) => "Zmieniono parametr",
         _ => "",
     };
+
+    private static string DescribeFlagsBitmap<TFlag>(TFlag[] values, Func<TFlag, bool> isSet, Func<TFlag, string> describe) where TFlag : struct, Enum
+    {
+        var set = values.Where(isSet).Select(f => f.ToString()).ToList();
+        return set.Count == 0 ? "brak" : string.Join(" + ", set);
+    }
+
+    private static string DescribeParamName(byte id) =>
+        CanGeigerProbeParams.All.FirstOrDefault(p => p.Id == id) is { } p ? p.Name : $"0x{id:X2}";
+
+    private static string DescribeConfigSource(byte source) => Enum.IsDefined(typeof(CanGeigerProbeConfigSource), source)
+        ? ((CanGeigerProbeConfigSource)source).ToString().ToUpperInvariant()
+        : $"0x{source:X2}";
 
     #endregion
 

@@ -98,6 +98,61 @@ public readonly record struct DeviceCounters(uint RxFrames, uint TxFrames, ushor
     }
 }
 
+/// <summary>
+/// GET_STATUS_EXT reply (common_practice_opcode 0x20, capability STATUS_EXT) — identical 13-byte layout
+/// for every node (CanBusCommon/protocol/common.yaml's <c>status_ext_layout</c>), sent as a STREAM
+/// transfer (no record structure, segments filled to 7 B each):
+///   [0] SYS2 u8 (reserved — common layer defines no bits yet), [1] ERR2 u8 (<see cref="DeviceErr2Flags"/>),
+///   [2:5] UPTIME_S u32 LE, [6:7] BOOT_COUNT u16 LE, [8] LAST_FAULT u8 (<see cref="CpuFaultCode"/>),
+///   [9] POST_MASK u8 (device-specific bits, from device.yaml), [10] TIME_SOURCE u8 (time_sync.source_arg;
+///   0xFF = no sync since boot), [11:12] TIME_AGE_S u16 LE (seconds since last accepted sync, saturating;
+///   0xFFFF also means "never").
+/// </summary>
+public readonly record struct DeviceStatusExt(byte Sys2, byte Err2, uint UptimeS, ushort BootCount, byte LastFault, byte PostMask, byte TimeSource, ushort TimeAgeS)
+{
+    public DeviceErr2Flags Err2Flags => (DeviceErr2Flags)Err2;
+    public CpuFaultCode LastFaultCode => Enum.IsDefined(typeof(CpuFaultCode), LastFault) ? (CpuFaultCode)LastFault : CpuFaultCode.None;
+    /// <summary>No synchronization accepted since boot.</summary>
+    public bool HasNoTimeSource => TimeSource == 0xFF;
+    /// <summary>This host is the bus's time source (time_sync.source_arg.HOST = 0xFE).</summary>
+    public bool TimeSourceIsHost => TimeSource == 0xFE;
+
+    public static DeviceStatusExt Parse(ReadOnlySpan<byte> data)
+    {
+        byte sys2 = data.Length > 0 ? data[0] : (byte)0;
+        byte err2 = data.Length > 1 ? data[1] : (byte)0;
+        uint uptime = data.Length >= 6 ? BitConverter.ToUInt32(data.Slice(2, 4)) : 0;
+        ushort bootCount = data.Length >= 8 ? BitConverter.ToUInt16(data.Slice(6, 2)) : (ushort)0;
+        byte lastFault = data.Length > 8 ? data[8] : (byte)0;
+        byte postMask = data.Length > 9 ? data[9] : (byte)0;
+        byte timeSource = data.Length > 10 ? data[10] : (byte)0xFF;
+        ushort timeAgeS = data.Length >= 13 ? BitConverter.ToUInt16(data.Slice(11, 2)) : (ushort)0xFFFF;
+        return new DeviceStatusExt(sys2, err2, uptime, bootCount, lastFault, postMask, timeSource, timeAgeS);
+    }
+}
+
+[Flags]
+public enum DeviceErr2Flags : byte
+{
+    None = 0,
+    AddrConflict = 1 << 0,
+    CalLocked = 1 << 1,
+    TimeUnsynced = 1 << 2,
+    ResetLoop = 1 << 3,
+}
+
+/// <summary>CPU fault kind behind GET_STATUS_EXT's LAST_FAULT and event_payloads.BOOT's LAST_FAULT — shared across the ecosystem (MPCC's wsc_safety).</summary>
+public enum CpuFaultCode : byte
+{
+    None = 0,
+    Nmi = 1,
+    Hard = 2,
+    Mem = 3,
+    Bus = 4,
+    Usage = 5,
+    FlashEcc = 6,
+}
+
 [Flags]
 public enum DeviceSysFlags : byte
 {

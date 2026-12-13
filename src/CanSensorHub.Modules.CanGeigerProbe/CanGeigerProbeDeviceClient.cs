@@ -66,6 +66,7 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
     public byte NodeId { get; set; }
 
     public event EventHandler<TelemetryRaw>? TelemetryReceived;
+    public event EventHandler<ResponseMessage>? ResponseReceived;
     public event EventHandler<EventMessage>? EventReceived;
     public event EventHandler<CanGeigerProbeDeviceInfo>? InfoReceived;
     public event EventHandler<DeviceStatusReport>? DeviceStatusReceived;
@@ -73,6 +74,13 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
     public event EventHandler<CanGeigerProbeRtcTime>? TimeReceived;
     public event EventHandler<CanGeigerProbeRawCounts>? RawCountsReceived;
     public event EventHandler<CanGeigerProbeHvStatus>? HvStatusReceived;
+    public event EventHandler<DeviceStatusExt>? StatusExtReceived;
+    /// <summary>LIST_PARAMS — record_layouts.param_entry (ID, TYPE, FLAGS), keyed by ID. The ViewModel only needs "which IDs exist"; TYPE/FLAGS ride along for anyone who wants them later.</summary>
+    public event EventHandler<IReadOnlyDictionary<byte, (byte Type, byte Flags)>>? ParamsListReceived;
+    /// <summary>LIST_CHANNELS — record_layouts.channel_entry (QUANTITY, FLAGS bit0=active), keyed by quantity id.</summary>
+    public event EventHandler<IReadOnlyDictionary<byte, bool>>? ChannelsListReceived;
+    /// <summary>SELF_TEST response — POST_MASK-shaped result byte, 0 = everything passed.</summary>
+    public event EventHandler<byte>? SelfTestReceived;
     public event EventHandler<string>? Error;
 
     public CanGeigerProbeDeviceClient(CanBusService bus, byte nodeId)
@@ -130,6 +138,11 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
         {
             TimeReceived?.Invoke(this, ParseTime(r.Data));
         }
+        else if (r.Opcode == (byte)CanGeigerProbeReqOp.SelfTest && r.Status == StatusCode.Ok && r.Data.Length >= 1)
+        {
+            SelfTestReceived?.Invoke(this, r.Data[0]);
+        }
+        ResponseReceived?.Invoke(this, r);
     }
 
     private void HandleStream(StreamSegment seg)
@@ -152,6 +165,26 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
         else if (seg.Obj == (byte)CanGeigerProbeReqOp.GetHvStatus && data.Length >= 8)
         {
             HvStatusReceived?.Invoke(this, CanGeigerProbeHvStatus.Parse(data));
+        }
+        else if (seg.Obj == (byte)CanGeigerProbeReqOp.GetStatusExt && data.Length >= 13)
+        {
+            StatusExtReceived?.Invoke(this, DeviceStatusExt.Parse(data));
+        }
+        else if (seg.Obj == (byte)CanGeigerProbeReqOp.ListParams)
+        {
+            // record_layouts.param_entry: ID u8, TYPE u8, FLAGS u8 — 3 B/rekord, bez dopełnienia segmentu.
+            var map = new Dictionary<byte, (byte Type, byte Flags)>();
+            for (var i = 0; i + 3 <= data.Length; i += 3)
+                map[data[i]] = (data[i + 1], data[i + 2]);
+            ParamsListReceived?.Invoke(this, map);
+        }
+        else if (seg.Obj == (byte)CanGeigerProbeReqOp.ListChannels)
+        {
+            // record_layouts.channel_entry: QUANTITY u8, FLAGS u8 (bit0 = aktywny) — 2 B/rekord.
+            var map = new Dictionary<byte, bool>();
+            for (var i = 0; i + 2 <= data.Length; i += 2)
+                map[data[i]] = (data[i + 1] & 0x01) != 0;
+            ChannelsListReceived?.Invoke(this, map);
         }
     }
 
@@ -179,6 +212,17 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
 
     public Task ReadRawCountsAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ReadRawCounts, ct: ct);
     public Task GetHvStatusAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.GetHvStatus, ct: ct);
+
+    public Task ReadParamAsync(byte paramId, CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ReadParam, paramId, ct: ct);
+    public Task WriteParamAsync(ParamDescriptor param, double value, CancellationToken ct = default) =>
+        Send(CanGeigerProbeReqOp.WriteParam, param.Id, ParamCodec.Encode(param.Type, value), ct);
+    public Task SaveConfigAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.SaveConfig, ct: ct);
+    public Task LoadDefaultsAsync(CancellationToken ct = default) =>
+        Send(CanGeigerProbeReqOp.LoadDefaults, data: new byte[] { CommandGuard.LoadDefaults }, ct: ct);
+    public Task ListParamsAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ListParams, ct: ct);
+    public Task ListChannelsAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ListChannels, ct: ct);
+    public Task GetStatusExtAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.GetStatusExt, ct: ct);
+    public Task SelfTestAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.SelfTest, ct: ct);
 
     public void Dispose()
     {
