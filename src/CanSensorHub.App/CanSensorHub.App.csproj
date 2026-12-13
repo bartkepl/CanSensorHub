@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CanSensorHub.Core\CanSensorHub.Core.csproj" />
+    <ProjectReference Include="..\CanSensorHub.Modules.CanGnssNode\CanSensorHub.Modules.CanGnssNode.csproj" />
     <ProjectReference Include="..\CanSensorHub.Modules.Mpcc\CanSensorHub.Modules.Mpcc.csproj" />
     <ProjectReference Include="..\CanSensorHub.Modules.Mpswp\CanSensorHub.Modules.Mpswp.csproj" />
   </ItemGroup>

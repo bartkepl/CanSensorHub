@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using CanSensorHub.Core.Can;
 using CanSensorHub.Core.Modules;
 using CanSensorHub.Core.Tools;
+using CanSensorHub.Modules.CanGnssNode;
 using CanSensorHub.Modules.Mpcc;
 using CanSensorHub.Modules.Mpswp;
 using CanSensorHub.App.Services;
@@ -80,6 +81,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         Registry.Register(new MpccModuleDescriptor());
         Registry.Register(new MpswpModuleDescriptor());
+        Registry.Register(new CanGnssNodeModuleDescriptor());
         BusMonitor = new BusMonitorViewModel(Bus);
         var toolErrors = new List<string>();
         Tools = HubToolDiscovery.DiscoverInDirectory(AppContext.BaseDirectory, toolErrors.Add);
