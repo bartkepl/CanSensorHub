@@ -1,34 +1,448 @@
+using System.Collections.ObjectModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CanSensorHub.Core.Modules;
+using CanSensorHub.Core.Protocol;
+using CanSensorHub.Modules.CanGeigerProbe.Protocol;
 using CanSensorHub.Modules.CanGeigerProbe.Views;
 
 namespace CanSensorHub.Modules.CanGeigerProbe.ViewModels;
 
 /// <summary>
-/// Placeholder device tab for CanGeigerProbe — Etap 1 (bootloader programming only, see
-/// <see cref="CanGeigerProbeModuleDescriptor"/>). Deliberately does not open any CAN traffic of its own
-/// (same reasoning as CanGnssNodeDeviceViewModel): flashing goes through the shell's shared Bootloader
-/// tool, which only needs the descriptor, not this instance. Etap 2 replaces this class with a real view
-/// model once device.yaml is ported.
+/// Root view model for one CanGeigerProbe device instance — "część A" ze zgłoszenia
+/// 2026-12-13-CanGeigerProbe-modul-etap2.md (telemetria, zdarzenia uniwersalne, komendy warstwy
+/// uniwersalnej obsługiwane przez obraz E1, komendy własne toru zliczania i generatora HV). Struktura
+/// mirror'uje CanGnssNodeDeviceViewModel 1:1 (ten sam wzorzec, inny moduł — zgodnie z decyzją "rób tym
+/// samym trybem co CanGnssNode"). Brak zakładek Parametry/Czujniki — E1 nie zgłasza capabilities
+/// SENSORS/PARAMS_NV, więc READ_SENSOR/LIST_SENSORS/READ_PARAM nie mają dziś sensu — patrz
+/// CanGeigerProbeProtocol.cs. Część B je doda, gdy węzeł zacznie zgłaszać odpowiednie bity CAPABILITIES.
 /// </summary>
-public sealed partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceModuleInstance
+public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceModuleInstance
 {
-    public byte NodeId { get; }
+    public CanGeigerProbeDeviceClient Client { get; }
+    public byte NodeId => Client.NodeId;
     public string InstanceName { get; }
-    public object View { get; }
-    public string HeaderText { get; }
-    /// <summary>Always false: this stub never listens to the bus, so "online" can't be claimed honestly yet.</summary>
-    public bool IsOnline => false;
+    public CanGeigerProbeDeviceView RootView { get; }
+    public object View => RootView;
 
-    public event EventHandler? HeaderChanged { add { } remove { } }
+    [ObservableProperty] private string _headerText;
+    [ObservableProperty] private bool _isOnline;
+
+    public event EventHandler? HeaderChanged;
 
     public CanGeigerProbeDeviceViewModel(DeviceModuleContext context)
     {
-        NodeId = context.NodeId;
         InstanceName = context.InstanceName;
-        HeaderText = $"{InstanceName} (NODE=0x{context.NodeId:X2}) — tylko bootloader";
-        View = new CanGeigerProbeDeviceView { DataContext = this };
+        _headerText = $"{InstanceName} (NODE=0x{context.NodeId:X2})";
+
+        Client = new CanGeigerProbeDeviceClient(context.Bus, context.NodeId);
+        Client.TelemetryReceived += OnTelemetry;
+        Client.EventReceived += OnEvent;
+        Client.InfoReceived += OnInfo;
+        Client.DeviceStatusReceived += OnDeviceStatus;
+        Client.CountersReceived += OnCounters;
+        Client.TimeReceived += OnTime;
+        Client.RawCountsReceived += OnRawCounts;
+        Client.HvStatusReceived += OnHvStatus;
+        Client.Error += (_, msg) => AppendEventRow("ERROR", "-", msg);
+
+        InitDashboard();
+        InitStatusFlags();
+
+        RootView = new CanGeigerProbeDeviceView { DataContext = this };
+
+        _ = Client.GetInfoAsync();
+        _ = Client.GetStatusAsync();
     }
 
-    public void Dispose() { }
+    partial void OnHeaderTextChanged(string value) => HeaderChanged?.Invoke(this, EventArgs.Empty);
+    partial void OnIsOnlineChanged(bool value) => HeaderChanged?.Invoke(this, EventArgs.Empty);
+
+    #region Device info (GET_INFO)
+
+    [ObservableProperty] private string _protocolVersionText = "—";
+    [ObservableProperty] private string _fwVersionText = "—";
+    [ObservableProperty] private string _hwVersionText = "—";
+    [ObservableProperty] private string _buildRevisionText = "—";
+    [ObservableProperty] private string _buildFlagsText = "—";
+    [ObservableProperty] private string _uidText = "—";
+    [ObservableProperty] private bool _hasExtendedInfo;
+    [ObservableProperty] private string _profileText = "—";
+    [ObservableProperty] private string _deviceTypeText = "—";
+    [ObservableProperty] private string _capabilitiesText = "—";
+    [ObservableProperty] private bool _hasCommonProfileInfo;
+    [ObservableProperty] private string _firmwareCompatWarning = "";
+
+    // Bramkowanie widoku/odpytywania żywą wartością CAPABILITIES z ostatniego GET_INFO — nie stałą
+    // CanGeigerProbeCapabilities.Mask (to "cel" z device.yaml). Dziś E1 zgłasza tylko TELEMETRY/RTC/
+    // BOOTLOADER/COUNTERS.
+    [ObservableProperty] private bool _canUseRtc;
+    [ObservableProperty] private bool _canUseCounters;
+
+    public bool HasFirmwareCompatWarning => !string.IsNullOrEmpty(FirmwareCompatWarning);
+    public bool ShowExtendedInfoNote => !HasExtendedInfo;
+    public bool ShowCommonProfileNote => HasExtendedInfo && !HasCommonProfileInfo;
+
+    partial void OnFirmwareCompatWarningChanged(string value) => OnPropertyChanged(nameof(HasFirmwareCompatWarning));
+    partial void OnHasExtendedInfoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowExtendedInfoNote));
+        OnPropertyChanged(nameof(ShowCommonProfileNote));
+    }
+    partial void OnHasCommonProfileInfoChanged(bool value) => OnPropertyChanged(nameof(ShowCommonProfileNote));
+
+    [RelayCommand] private Task RefreshInfo() => Client.GetInfoAsync();
+
+    private static string BuildCompatWarning(CanGeigerProbeDeviceInfo info,
+        bool protoMismatch, bool fwMajorMismatch, bool deviceTypeMismatch)
+    {
+        if (deviceTypeMismatch)
+            return $"Węzeł zgłasza typ urządzenia 0x{info.DeviceType:X4}, a ten moduł obsługuje " +
+                   $"0x{CanGeigerProbeInfo.DeviceType:X4}. Pod tym adresem pracuje urządzenie innego rodzaju — " +
+                   "prezentowane wartości nie odnoszą się do sondy radiometrycznej.";
+
+        if (protoMismatch)
+            return $"Węzeł zgłasza wersję układu identyfikatora {info.ProtocolVersion}, a moduł " +
+                   $"zbudowano dla {CanGeigerProbeInfo.ProtocolVersion}. Znaczenie pól ramki mogło ulec zmianie.";
+
+        if (fwMajorMismatch)
+        {
+            var direction = info.FwMajor < CanGeigerProbeInfo.FwVersionMajor
+                ? "Węzeł pracuje na starszej generacji firmware niż ta, dla której zbudowano moduł. " +
+                  "Zgodność przywraca wgranie bieżącego obrazu przez narzędzie bootloadera."
+                : "Węzeł pracuje na nowszej generacji firmware niż ta, dla której zbudowano moduł. " +
+                  "Kształt niektórych komend mógł ulec zmianie.";
+            return $"Węzeł zgłasza firmware {info.FwMajor}.{info.FwMinor}, a moduł zbudowano dla " +
+                   $"{CanGeigerProbeInfo.FwVersionMajor}.{CanGeigerProbeInfo.FwVersionMinor}. {direction}";
+        }
+
+        return "";
+    }
+
+    private void OnInfo(object? sender, CanGeigerProbeDeviceInfo info)
+    {
+        IsOnline = true;
+
+        var protoMismatch = info.ProtocolVersion != CanGeigerProbeInfo.ProtocolVersion;
+        var fwMajorMismatch = info.FwMajor != CanGeigerProbeInfo.FwVersionMajor;
+        var deviceTypeMismatch = info.DeviceTypeMismatch;
+        var critical = protoMismatch || fwMajorMismatch || deviceTypeMismatch;
+        var buildMismatch = info.HasExtendedInfo && info.BuildRevision != CanGeigerProbeInfo.BuildRevision;
+
+        HeaderText = critical
+            ? $"{InstanceName} — fw {info.FwMajor}.{info.FwMinor} (NODE=0x{info.Node:X2}) ⚠ NIEZGODNOŚĆ WERSJI"
+            : $"{InstanceName} — fw {info.FwMajor}.{info.FwMinor} (NODE=0x{info.Node:X2})";
+
+        ProtocolVersionText = info.ProtocolVersion.ToString();
+        FwVersionText = $"{info.FwMajor}.{info.FwMinor}";
+        HasExtendedInfo = info.HasExtendedInfo;
+        if (info.HasExtendedInfo)
+        {
+            HwVersionText = $"{info.HwMajor}.{info.HwMinor}";
+            BuildRevisionText = info.BuildRevision?.ToString() ?? "—";
+            BuildFlagsText = DescribeBuildFlags(info.BuildFlags ?? CanGeigerProbeInfoBuildFlags.None);
+            UidText = info.UidHex ?? "—";
+        }
+
+        HasCommonProfileInfo = info.Profile >= DeviceProfile.Common;
+        if (HasCommonProfileInfo)
+        {
+            ProfileText = info.ProfileVersion?.ToString() ?? "—";
+            DeviceTypeText = info.DeviceType is { } deviceType
+                ? $"0x{deviceType:X4}" + (deviceType == CanGeigerProbeInfo.DeviceType ? " (CanGeigerProbe)" : " — nieobsługiwany przez ten moduł")
+                : "—";
+            CapabilitiesText = info.Capabilities is { } caps
+                ? $"0x{caps:X8}   {DeviceCapabilityNames.Describe(caps)}"
+                : "—";
+
+            CanUseRtc = info.Supports(DeviceCapability.Rtc);
+            CanUseCounters = info.Supports(DeviceCapability.Counters);
+        }
+
+        FirmwareCompatWarning = BuildCompatWarning(info, protoMismatch, fwMajorMismatch, deviceTypeMismatch);
+
+        if (critical)
+            AppendEventRow("SYSTEM", "-",
+                $"⚠ NIEZGODNOŚĆ WERSJI: urządzenie zgłasza proto v{info.ProtocolVersion} fw {info.FwMajor}.{info.FwMinor}" +
+                (info.HasExtendedInfo ? $" build #{info.BuildRevision}" : "") +
+                $", ta aplikacja zbudowana dla proto v{CanGeigerProbeInfo.ProtocolVersion} fw {CanGeigerProbeInfo.FwVersionMajor}.{CanGeigerProbeInfo.FwVersionMinor} build #{CanGeigerProbeInfo.BuildRevision} — komendy/protokół mogą się różnić.");
+        else if (buildMismatch)
+            AppendEventRow("SYSTEM", "-",
+                $"ℹ inny build firmware (#{info.BuildRevision} vs #{CanGeigerProbeInfo.BuildRevision} tej aplikacji) — ta sama wersja fw, drobna różnica buildu.");
+    }
+
+    private static string DescribeBuildFlags(CanGeigerProbeInfoBuildFlags flags) =>
+        flags == CanGeigerProbeInfoBuildFlags.None ? "Release" : flags.ToString();
+
+    #endregion
+
+    #region Dashboard
+
+    public ObservableCollection<ChannelTileVm> DashboardTiles { get; } = [];
+
+    private void InitDashboard()
+    {
+        foreach (var channel in Enum.GetValues<CanGeigerProbeChannel>())
+        {
+            var info = CanGeigerProbeTables.Channels[channel];
+            DashboardTiles.Add(new ChannelTileVm
+            {
+                Name = info.Label, Unit = info.EffectiveUnit,
+                DecimalPlaces = info.DecimalPlaces, DisplayScale = info.DisplayScale,
+            });
+        }
+    }
+
+    private void OnTelemetry(object? sender, TelemetryRaw t)
+    {
+        if (!Enum.IsDefined(typeof(CanGeigerProbeChannel), t.Channel)) return;
+        var channel = (CanGeigerProbeChannel)t.Channel;
+        var info = CanGeigerProbeTables.Channels[channel];
+        var idx = Array.IndexOf(Enum.GetValues<CanGeigerProbeChannel>(), channel);
+        if (idx < 0 || idx >= DashboardTiles.Count) return;
+        var tile = DashboardTiles[idx];
+        tile.IsValid = t.Valid;
+        if (t.Valid)
+        {
+            tile.Value = t.Value * info.Scale;
+            tile.LastUpdate = DateTimeOffset.Now;
+        }
+    }
+
+    #endregion
+
+    #region Radiometria (READ_RAW_COUNTS, GET_HV_STATUS)
+
+    [ObservableProperty] private string _rawCountsText = "brak danych (wyślij READ_RAW_COUNTS)";
+    [ObservableProperty] private string _hvStatusText = "brak danych (wyślij GET_HV_STATUS)";
+
+    private CanGeigerProbeRawCounts? _lastRawCounts;
+
+    [RelayCommand] private Task ReadRawCounts() => Client.ReadRawCountsAsync();
+    [RelayCommand] private Task GetHvStatus() => Client.GetHvStatusAsync();
+
+    /// <summary>
+    /// Częstość zliczeń liczona po stronie hosta z różnicy dwóch odczytów (device.yaml: "Host liczy
+    /// czestosc z roznicy dwoch odczytow, niezaleznie od usredniania w wezle") — przydatne przy
+    /// uruchomieniu płytki do sprawdzenia generatora testowego (E1 krok 9: 10 Hz -> 10,0 1/s) zanim CPM
+    /// ma w ogóle sens (VALID=0 do etapu E4). Odejmowanie bez sprawdzenia unchecked — COUNTS to 32-bitowy
+    /// licznik zawijany, a arytmetyka uint w C# już liczy modulo 2^32, więc jedno zawinięcie między
+    /// odczytami rozwiązuje się samo.
+    /// </summary>
+    private void OnRawCounts(object? sender, CanGeigerProbeRawCounts r)
+    {
+        var prev = _lastRawCounts;
+        _lastRawCounts = r;
+        if (prev is null || r.ElapsedMs <= prev.ElapsedMs)
+        {
+            RawCountsText = $"{r.Counts} zliczeń, {r.ElapsedMs / 1000.0:F1} s od startu";
+            return;
+        }
+        var deltaCounts = unchecked(r.Counts - prev.Counts);
+        var deltaS = (r.ElapsedMs - prev.ElapsedMs) / 1000.0;
+        var hz = deltaCounts / deltaS;
+        RawCountsText = $"{r.Counts} zliczeń, {r.ElapsedMs / 1000.0:F1} s od startu\nod poprzedniego odczytu: Δ{deltaCounts} w {deltaS:F2} s = {hz:F1} 1/s ({hz * 60:F0} CPM)";
+    }
+
+    private void OnHvStatus(object? sender, CanGeigerProbeHvStatus h)
+    {
+        var fault = h.LastFault switch
+        {
+            0 => "",
+            1 => " · ostatnia usterka: OVERVOLTAGE",
+            2 => " · ostatnia usterka: UNDERVOLTAGE",
+            3 => " · ostatnia usterka: NO_RISE",
+            4 => " · ostatnia usterka: PULSE_BUDGET",
+            _ => $" · ostatnia usterka: 0x{h.LastFault:X2}",
+        };
+        HvStatusText = $"stan: {DescribeHvState(h.State)} · HV {h.HvMeasV:F1} V · {h.PulsesPerS} impulsów/s · wypełnienie {h.DutyPercent:F2} %{fault}";
+    }
+
+    private static string DescribeHvState(CanGeigerProbeHvState s) => s switch
+    {
+        CanGeigerProbeHvState.Off => "OFF",
+        CanGeigerProbeHvState.SoftStart => "SOFT_START (łagodny rozruch)",
+        CanGeigerProbeHvState.Regulating => "REGULATING",
+        CanGeigerProbeHvState.Fault => "FAULT",
+        _ => s.ToString(),
+    };
+
+    #endregion
+
+    #region Status
+
+    public ObservableCollection<FlagIndicatorVm> SysFlagIndicators { get; } = [];
+    public ObservableCollection<FlagIndicatorVm> ErrFlagIndicators { get; } = [];
+    [ObservableProperty] private bool _isCritical;
+    [ObservableProperty] private int _healthySensorCount;
+    [ObservableProperty] private string _countersText = "brak danych (wyślij GET_COUNTERS)";
+
+    private void InitStatusFlags()
+    {
+        foreach (var f in Enum.GetValues<DeviceSysFlags>())
+        {
+            if (f == DeviceSysFlags.None) continue;
+            SysFlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeSysFlag(f) });
+        }
+        foreach (var f in Enum.GetValues<DeviceErrFlags>())
+        {
+            if (f == DeviceErrFlags.None) continue;
+            ErrFlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeErrFlag(f), IsDanger = true });
+        }
+    }
+
+    [RelayCommand] private Task RefreshStatus() => Client.GetStatusAsync();
+    [RelayCommand] private Task RefreshCounters() => Client.GetCountersAsync();
+
+    [RelayCommand]
+    private async Task ClearCounters()
+    {
+        if (MessageBox.Show("Wyzerować liczniki diagnostyczne?", "CLEAR_COUNTERS", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        await Client.ClearCountersAsync();
+        await Client.GetCountersAsync();
+    }
+
+    [RelayCommand]
+    private async Task ResetDevice()
+    {
+        if (MessageBox.Show("Zresetować urządzenie?", "Reset", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        await Client.ResetAsync();
+    }
+
+    private void OnDeviceStatus(object? sender, DeviceStatusReport st)
+    {
+        foreach (var ind in SysFlagIndicators)
+            ind.IsSet = st.SysFlags.HasFlag(Enum.Parse<DeviceSysFlags>(ind.Name));
+        foreach (var ind in ErrFlagIndicators)
+            ind.IsSet = st.ErrFlags.HasFlag(Enum.Parse<DeviceErrFlags>(ind.Name));
+        IsCritical = st.Critical;
+        HealthySensorCount = st.NHealthy;
+    }
+
+    private void OnCounters(object? sender, DeviceCounters c) =>
+        CountersText = $"RX {c.RxFrames} / TX {c.TxFrames} ramek · TX odrzucone {c.TxDropped}, RX odrzucone {c.RxDropped} · bus-off {c.Busoff} · błędy I2C {c.I2cErr}";
+
+    private static string DescribeSysFlag(DeviceSysFlags f) => f switch
+    {
+        DeviceSysFlags.LseActive => "Zegar LSE + autotrim MSI aktywny",
+        DeviceSysFlags.RtcOk => "RTC (MCP79410) obecny i pracuje",
+        DeviceSysFlags.CanOk => "Sterownik CAN zainicjowany i pracuje",
+        DeviceSysFlags.I2cOk => "Magistrala I2C zainicjowana i pracuje",
+        DeviceSysFlags.AdcOk => "Wewnętrzny ADC sprawny",
+        DeviceSysFlags.FpuOk => "FPU włączone",
+        DeviceSysFlags.ConfigOk => "Konfiguracja załadowana i ważna",
+        DeviceSysFlags.SensorsOk => "Przynajmniej jedno źródło dostarcza dane",
+        _ => "",
+    };
+
+    private static string DescribeErrFlag(DeviceErrFlags f) => f switch
+    {
+        DeviceErrFlags.Critical => "Błąd krytyczny aktywny",
+        DeviceErrFlags.SensorFault => "Co najmniej jeden czujnik w awarii",
+        DeviceErrFlags.NoSensors => "Żadne źródło nie dostarcza danych",
+        DeviceErrFlags.WdtReset => "Ostatni reset pochodził od watchdoga",
+        DeviceErrFlags.NvmError => "Błąd zapisu/odczytu pamięci nieulotnej",
+        DeviceErrFlags.CanBusoff => "Wystąpił i został odzyskany bus-off CAN",
+        DeviceErrFlags.I2cRecovered => "Wykonano odzysk zawieszonej magistrali I2C",
+        DeviceErrFlags.VbatLow => "Napięcie VBAT poniżej progu",
+        _ => "",
+    };
+
+    #endregion
+
+    #region Time
+
+    [ObservableProperty] private string _deviceTimeText = "—";
+    [ObservableProperty] private DateTime _manualTime = DateTime.Now;
+
+    [RelayCommand] private Task ReadTime() => Client.GetTimeAsync();
+
+    [RelayCommand]
+    private Task SetTimeFromPc()
+    {
+        var now = DateTime.Now;
+        return Client.SetTimeAsync(now.Second, now.Minute, now.Hour, now.Day, now.Month, now.Year, (int)now.DayOfWeek + 1);
+    }
+
+    [RelayCommand]
+    private Task SetTimeManual() => Client.SetTimeAsync(ManualTime.Second, ManualTime.Minute, ManualTime.Hour,
+        ManualTime.Day, ManualTime.Month, ManualTime.Year, (int)ManualTime.DayOfWeek + 1);
+
+    private void OnTime(object? sender, CanGeigerProbeRtcTime t) =>
+        DeviceTimeText = $"{t.Year:D4}-{t.Month:D2}-{t.Day:D2} {t.Hour:D2}:{t.Minute:D2}:{t.Second:D2}";
+
+    #endregion
+
+    #region Events
+
+    public ObservableCollection<EventLogRowVm> EventLog { get; } = [];
+    private const int MaxEventRows = 2000;
+
+    private void OnEvent(object? sender, EventMessage e)
+    {
+        var code = Enum.IsDefined(typeof(CanGeigerProbeEventCode), e.Code) ? ((CanGeigerProbeEventCode)e.Code).ToString() : $"0x{e.Code:X2}";
+        var source = e.Source == CanGeigerProbeEventSource.System ? "SYSTEM"
+            : Enum.IsDefined(typeof(CanGeigerProbeSensor), e.Source) ? CanGeigerProbeTables.SensorNames[(CanGeigerProbeSensor)e.Source] : $"0x{e.Source:X2}";
+
+        AppendEventRow(source, code, e.Data, string.Join(' ', e.Data.Select(b => b.ToString("X2"))));
+    }
+
+    private void AppendEventRow(string source, string code, byte[] data, string dataHex)
+    {
+        EventLog.Insert(0, new EventLogRowVm(DateTimeOffset.Now, source, code, dataHex, DescribeEvent(code, data)));
+        while (EventLog.Count > MaxEventRows) EventLog.RemoveAt(EventLog.Count - 1);
+    }
+
+    private void AppendEventRow(string source, string code, string dataHex) => AppendEventRow(source, code, [], dataHex);
+
+    // RESET_CAUSE (common.yaml's event_payloads.BOOT, bitmapa RCC_CSR) — wspólne dla każdego węzła.
+    private static readonly (int Bit, string Name)[] ResetCauseBits =
+    [
+        (0, "LPWR"), (1, "WWDG"), (2, "IWDG"), (3, "SOFT"), (4, "BOR_POR"), (5, "PIN"), (6, "OBL"),
+    ];
+
+    // POST_MASK device_specific — device.yaml's universal_event_field_bits.BOOT.POST_MASK dla CanGeigerProbe (identyczne z CanGnssNode).
+    private static readonly (int Bit, string Name)[] PostMaskBits =
+    [
+        (0, "RAM"), (1, "FLASH"), (2, "CPU"), (3, "CLOCK"),
+    ];
+
+    // common.yaml's event_payloads.HEARTBEAT.FLAGS — wspólne dla każdego węzła.
+    private static readonly (int Bit, string Name)[] HeartbeatFlagBits =
+    [
+        (0, "LSE"), (1, "VDD_LOW"), (2, "STACK_LOW"), (3, "RESET_LOOP"), (4, "SELFTEST"), (5, "TIME_SYNCED"),
+    ];
+
+    private static string DescribeBitmap(byte value, (int Bit, string Name)[] bits, string noneLabel)
+    {
+        var names = bits.Where(b => (value & (1 << b.Bit)) != 0).Select(b => b.Name).ToList();
+        return names.Count == 0 ? noneLabel : string.Join(" + ", names);
+    }
+
+    private static string DescribeEvent(string code, byte[] data) => code switch
+    {
+        // event_payloads.BOOT: [0]RESET_CAUSE [1]PROTO_VERSION [2]LAST_FAULT [3]FAULT_COUNT [4]BOOT_COUNT [5]POST_MASK
+        nameof(CanGeigerProbeEventCode.Boot) when data.Length >= 6 =>
+            $"Start węzła #{data[4]} — proto v{data[1]}, przyczyna resetu: {DescribeBitmap(data[0], ResetCauseBits, "brak (?)")} (0x{data[0]:X2})" +
+            $", POST: {DescribeBitmap(data[5], PostMaskBits, "OK")}" +
+            (data[2] != 0 ? $", ostatnia usterka 0x{data[2]:X2} (×{data[3]})" : ""),
+        nameof(CanGeigerProbeEventCode.Boot) => "Start węzła",
+        nameof(CanGeigerProbeEventCode.SensorFault) => "Awaria czujnika",
+        nameof(CanGeigerProbeEventCode.SensorBack) => "Czujnik wrócił do sprawności",
+        nameof(CanGeigerProbeEventCode.BusRecovered) => "Odzysk magistrali / I2C",
+        // event_payloads.HEARTBEAT: [0:1]UPTIME_S [2]BUSOFF [3]I2C_ERR [4]CAN_DROP [5]SENSORS [6]FLAGS
+        nameof(CanGeigerProbeEventCode.Heartbeat) when data.Length >= 7 =>
+            $"Diagnostyka cykliczna — uptime {BitConverter.ToUInt16(data, 0)} s, BUSOFF {data[2]}, I2C_ERR {data[3]}, " +
+            $"CAN_DROP {data[4]}, czujniki {data[5]}, flagi: {DescribeBitmap(data[6], HeartbeatFlagBits, "brak")}",
+        nameof(CanGeigerProbeEventCode.Heartbeat) => "Diagnostyka cykliczna",
+        _ => "",
+    };
+
+    #endregion
+
+    public void Dispose()
+    {
+        Client.Dispose();
+    }
 }

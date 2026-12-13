@@ -1,14 +1,20 @@
+using CanSensorHub.Core.Protocol;
+
 namespace CanSensorHub.Modules.CanGeigerProbe.Protocol;
 
 /// <summary>
-/// Identity constants for CanGeigerProbe (G-M sonda: STM32L432KC, tuba STS-5, generator HV flyback),
-/// CanBusCommon profile 2, standard revision 2.1. Values from the node's own
-/// <c>protocol/device.yaml</c> and <c>firmware/CanGeigerProbe_BL/Core/Inc/bl_board.h</c> (see
-/// <c>.local/zgloszenia/zamkniete/2026-12-13-CanGeigerProbe-modul-w-hubie.md</c>).
+/// Warstwa urządzenia dla sondy radiometrycznej G-M, odwzorowana z CanGeigerProbe/protocol/device.yaml
+/// (profil 2). Warstwa uniwersalna (identyfikator, FUNC, STREAM, GET_STATUS, GET_COUNTERS) jest w
+/// CanSensorHub.Core.Protocol. Tutaj: kanały telemetrii (CPM/moc dawki/HV/zasilanie), czujniki, i komendy
+/// własne generatora HV i toru zliczania.
 ///
-/// Etap 1 (this port): bootloader programming only — same scope and reasoning as CanGnssNode's own
-/// Etap 1 (<c>CanGnssNodeModuleDescriptor</c>). Etap 2 (telemetry/commands/parameters, ported from
-/// device.yaml) follows once the node's application firmware is further along.
+/// Etap "część A" (ten port, zgłoszenie 2026-12-13-CanGeigerProbe-modul-etap2.md): to, co obraz E1
+/// faktycznie nadaje (CAPABILITIES = 0x00000119: TELEMETRY, RTC, BOOTLOADER, COUNTERS — stąd brak
+/// READ_SENSOR/LIST_SENSORS/parametrów tutaj). RESET_DOSE (0x80) jest celowo pominięte: zgłoszenie samo
+/// umieszcza je w części "C. Później (E4-E6 węzła)", nie w części A — dawka skumulowana nie ma dziś sensu
+/// zerować, skoro generator HV jeszcze nie działa (device.yaml: "Do uruchomienia generatora HV (etap E4)
+/// TUBE_HV, CPM, DOSE_RATE i DOSE_ACC nadawane sa z flaga VALID = 0"). Część B (parametry, LIST_PARAMS,
+/// GET_STATUS_EXT) dochodzi, gdy węzeł zacznie zgłaszać PARAMS_NV/LIST_PARAMS/STATUS_EXT w CAPABILITIES.
 /// </summary>
 public static class CanGeigerProbeNodes
 {
@@ -18,8 +24,186 @@ public static class CanGeigerProbeNodes
     public const byte Default = 0x30;
 }
 
+/// <summary>
+/// Generacja protokołu, względem której zweryfikowano ten port — odwzorowanie sekcji <c>info:</c>
+/// z CanGeigerProbe/protocol/device.yaml. Patrz MpswpInfo/CanGnssNodeInfo dla pełnego uzasadnienia tego
+/// wzorca: zapis stanu w chwili pisania kodu, porównywany z każdym GET_INFO przez
+/// CanGeigerProbeDeviceViewModel.
+/// </summary>
 public static class CanGeigerProbeInfo
 {
-    /// <summary>DEVICE_TYPE from CanBusCommon's device type registry — reported by the running app's identity frame and by bootloader v1.1's HELLO.</summary>
+    public const byte FwVersionMajor = 0;
+    public const byte FwVersionMinor = 0;
+    public const byte HwVersionMajor = 1;
+    public const byte HwVersionMinor = 0;
+    public const ushort BuildRevision = 3;
+
+    public const byte ProtocolVersion = 1;
     public const ushort DeviceType = 0x0004;
+    public const byte ProfileVersion = 2;
+    public const byte BootloaderNode = 0x30;
+}
+
+[Flags]
+public enum CanGeigerProbeInfoBuildFlags : byte
+{
+    None = 0,
+    Debug = 1 << 0,
+}
+
+/// <summary>Kanały telemetrii — identyfikatory wielkości z registry/quantities.yaml. Kolejność jak w device.yaml's telemetry_channels.</summary>
+public enum CanGeigerProbeChannel : byte
+{
+    McuTemp = 0x0A,
+    Vdda = 0x0B,
+    SupplyVoltage = 0x12,
+    SupplyCurrent = 0x13,
+    DoseRate = 0x40,
+    Cpm = 0x41,
+    DoseAcc = 0x42,
+    TubeHv = 0x43,
+}
+
+public sealed record ChannelInfo(string Label, string Unit, double Scale, string Description,
+    double DisplayScale = 1.0, string? DisplayUnit = null)
+{
+    /// <summary>Decimal places derived from the quantity's own resolution (its Scale) rather than a fixed guess.</summary>
+    public int DecimalPlaces => Scale >= 1.0 ? 0 : (int)Math.Ceiling(-Math.Log10(Scale));
+
+    public string EffectiveUnit => DisplayUnit ?? Unit;
+}
+
+/// <summary>Czujniki własne węzła (OBJ przy EVENT SENSOR_FAULT/SENSOR_BACK; pozycyjne bitmapy GET_STATUS PRESENT/FAULT).</summary>
+public enum CanGeigerProbeSensor : byte
+{
+    SupplyMon = 0x11,
+    Mcu = 0x0C,
+    GmTube = 0x30,
+    HvMonitor = 0x31,
+}
+
+public enum CanGeigerProbeReqOp : byte
+{
+    // --- warstwa uniwersalna (CanBusCommon/protocol/common.yaml) — tylko to, co obraz E1 obsługuje ---
+    Ping = 0x00,
+    GetInfo = 0x01,
+    ReadAvg = 0x02,
+    GetTime = 0x09,
+    SetTime = 0x0A,
+    GetStatus = 0x0B,
+    Reset = 0x0C,
+    EnterBootloader = 0x0D,
+    GetCapabilities = 0x12,
+    GetCounters = 0x16,
+    /// <summary>Common practice (0x20-0x7F), nie uniwersalna — patrz common.yaml's common_practice_opcodes.</summary>
+    ClearCounters = 0x22,
+
+    // --- komendy własne węzła (device.yaml's device_opcodes, zakres 0x80..0xFF) ---
+    // RESET_DOSE (0x80) celowo pominięte — patrz komentarz klasy.
+    ReadRawCounts = 0x81,
+    GetHvStatus = 0x82,
+}
+
+/// <summary>Zdarzenia dekodowane w tej części — podzbiór warstwy uniwersalnej, który obraz E1 faktycznie nadaje. DOSE_ALARM/HV_FAULT (własne) dochodzą z E4-E6.</summary>
+public enum CanGeigerProbeEventCode : byte
+{
+    Boot = 0x01,
+    SensorFault = 0x04,
+    SensorBack = 0x05,
+    BusRecovered = 0x06,
+    Heartbeat = 0x07,
+}
+
+public static class CanGeigerProbeEventSource
+{
+    public const byte System = 0x00;
+}
+
+/// <summary>Stan generatora HV (GET_HV_STATUS, bajt STATE).</summary>
+public enum CanGeigerProbeHvState : byte
+{
+    Off = 0,
+    SoftStart = 1,
+    Regulating = 2,
+    Fault = 3,
+}
+
+public static class CanGeigerProbeTables
+{
+    public static readonly IReadOnlyDictionary<CanGeigerProbeChannel, ChannelInfo> Channels = new Dictionary<CanGeigerProbeChannel, ChannelInfo>
+    {
+        [CanGeigerProbeChannel.McuTemp] = new("Temp. MCU", "°C", 0.01, "Temperatura złącza MCU"),
+        [CanGeigerProbeChannel.Vdda] = new("VDDA", "V", 0.001, "Napięcie zasilania analogowego"),
+        [CanGeigerProbeChannel.SupplyVoltage] = new("Napięcie zasilania", "V", 0.001, "VIN_SENSE"),
+        [CanGeigerProbeChannel.SupplyCurrent] = new("Prąd zasilania", "A", 0.000001, "INA186 — RANGE_WARN = nasycenie wzmacniacza",
+            DisplayScale: 1000.0, DisplayUnit: "mA"),
+        [CanGeigerProbeChannel.DoseRate] = new("Moc dawki", "µSv/h", 0.01, "VALID=0 do uruchomienia generatora HV (etap E4)"),
+        [CanGeigerProbeChannel.Cpm] = new("CPM", "1/min", 1.0, "Zliczenia na minutę, surowe (przed przelicznikiem tuby) — VALID=0 do etapu E4"),
+        [CanGeigerProbeChannel.DoseAcc] = new("Dawka skumulowana", "µSv", 0.01, "Od ostatniego RESET_DOSE — VALID=0 do etapu E4"),
+        [CanGeigerProbeChannel.TubeHv] = new("Napięcie anodowe", "V", 0.1, "VALID=0 do uruchomienia generatora HV (etap E4)"),
+    };
+
+    public static readonly IReadOnlyDictionary<CanGeigerProbeSensor, string> SensorNames = new Dictionary<CanGeigerProbeSensor, string>
+    {
+        [CanGeigerProbeSensor.SupplyMon] = "SUPPLY_MON (dzielnik Vin + INA186)",
+        [CanGeigerProbeSensor.Mcu] = "MCU (ADC wewnętrzny)",
+        [CanGeigerProbeSensor.GmTube] = "GM_TUBE (tuba Geigera-Müllera)",
+        [CanGeigerProbeSensor.HvMonitor] = "HV_MONITOR (dzielnik napięcia anodowego)",
+    };
+
+    /// <summary>Bit order of the GET_STATUS PRESENT/FAULT bitmaps — positional, matches device.yaml's <c>sensors:</c> list.</summary>
+    public static readonly IReadOnlyList<CanGeigerProbeSensor> SensorBitOrder =
+    [
+        CanGeigerProbeSensor.GmTube, CanGeigerProbeSensor.HvMonitor, CanGeigerProbeSensor.SupplyMon, CanGeigerProbeSensor.Mcu,
+    ];
+}
+
+/// <summary>Canonical UPPER_SNAKE names (matching device.yaml/quantities registry) used as live-value-store keys.</summary>
+public static class CanGeigerProbeNames
+{
+    public static string Of(CanGeigerProbeChannel c) => c switch
+    {
+        CanGeigerProbeChannel.McuTemp => "MCU_TEMP",
+        CanGeigerProbeChannel.Vdda => "VDDA",
+        CanGeigerProbeChannel.SupplyVoltage => "SUPPLY_VOLTAGE",
+        CanGeigerProbeChannel.SupplyCurrent => "SUPPLY_CURRENT",
+        CanGeigerProbeChannel.DoseRate => "DOSE_RATE",
+        CanGeigerProbeChannel.Cpm => "CPM",
+        CanGeigerProbeChannel.DoseAcc => "DOSE_ACC",
+        CanGeigerProbeChannel.TubeHv => "TUBE_HV",
+        _ => c.ToString(),
+    };
+
+    public static string Of(CanGeigerProbeSensor s) => s switch
+    {
+        CanGeigerProbeSensor.SupplyMon => "SUPPLY_MON",
+        CanGeigerProbeSensor.Mcu => "MCU",
+        CanGeigerProbeSensor.GmTube => "GM_TUBE",
+        CanGeigerProbeSensor.HvMonitor => "HV_MONITOR",
+        _ => s.ToString(),
+    };
+}
+
+/// <summary>
+/// Zdolności docelowo deklarowane przez CanGeigerProbe w device.yaml — "pełny cel" portu, nie to, co
+/// aktualny obraz faktycznie zgłasza (patrz CanGeigerProbeDeviceViewModel.CanUse* dla bramkowania żywą
+/// wartością CAPABILITIES z GET_INFO).
+/// </summary>
+public static class CanGeigerProbeCapabilities
+{
+    public const uint Mask =
+        (uint)(DeviceCapability.Telemetry
+             | DeviceCapability.Sensors
+             | DeviceCapability.ParamsNv
+             | DeviceCapability.Rtc
+             | DeviceCapability.Bootloader
+             | DeviceCapability.TimeSync
+             | DeviceCapability.ListParams
+             | DeviceCapability.ListChannels
+             | DeviceCapability.Counters
+             | DeviceCapability.SelfTest
+             | DeviceCapability.CalLock
+             | DeviceCapability.AddrConflictDetect
+             | DeviceCapability.StatusExt
+             | DeviceCapability.Radiometry);
 }
