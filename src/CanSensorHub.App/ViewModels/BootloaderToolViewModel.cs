@@ -121,7 +121,13 @@ public partial class BootloaderToolViewModel : ObservableObject
             }
 
             var startedAt = DateTime.UtcNow;
-            var progress = new Progress<BlFlashProgress>(p => FlashProgress = p.Fraction * 100.0);
+            // Logs every block's progress line (including SEQ/CRC retry diagnostics) — previously this
+            // only updated the percentage, so a block silently retrying never showed up anywhere.
+            var progress = new Progress<BlFlashProgress>(p =>
+            {
+                FlashProgress = p.Fraction * 100.0;
+                Log(p.Message);
+            });
             await flasher.ProgramAsync(image, hello.BlockSize, progress, CancellationToken.None);
             var seconds = Math.Max((DateTime.UtcNow - startedAt).TotalSeconds, 0.001);
             Log($"zapisano {image.Data.Length} B w {seconds:F1}s ({image.Data.Length / seconds / 1024:F1} KB/s)");

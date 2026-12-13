@@ -159,32 +159,39 @@ public sealed class BootloaderFlasher(IBlLink link)
         {
             ct.ThrowIfCancellationRequested();
             var len = Math.Min(blockSize, data.Length - offset);
-            await ProgramBlockAsync(data, offset, len, ct).ConfigureAwait(false);
+            await ProgramBlockAsync(data, offset, len, progress, ct).ConfigureAwait(false);
             progress?.Report(new BlFlashProgress(offset + len, data.Length, $"Zapisano {offset + len}/{data.Length} B"));
         }
     }
 
-    private async Task ProgramBlockAsync(byte[] data, int offset, int len, CancellationToken ct)
+    /// <summary>
+    /// Per CanBusCommon/docs/UPDATE_SEALED.md, krok 5: a PROG_END response of BL_ST_SEQ (missing frame) or
+    /// BL_ST_CRC (block arrived corrupted) both mean "repeat the whole block" — a fresh PROG_START, every
+    /// PROG_DATA chunk, then PROG_END again. There is no partial-resend: the bootloader (bl_can.c,
+    /// BL_OP_PROG_END) clears s_prog_active the moment it sends either NAK, so PROG_DATA arriving
+    /// afterward without a new PROG_START is silently dropped and the next PROG_END gets BL_ST_STATE
+    /// instead — which is exactly the bug this method used to have (see
+    /// .local/zgloszenia/2026-12-13-BL-SEQ-NAK-bez-PROG_START.md, found flashing CanGnssNode for real).
+    /// </summary>
+    private async Task ProgramBlockAsync(byte[] data, int offset, int len, IProgress<BlFlashProgress>? progress, CancellationToken ct)
     {
-        const int maxAttempts = 3;
-        var startAt = 0; // chunk index (relative to block start) to (re)send from
+        // Full-block repeats, not partial resends — the node's CAN RX FIFO is only 3 deep, so more than
+        // one or two repeats in a row isn't unusual; 3 was too tight in practice (ticket above).
+        const int maxAttempts = 5;
         BootloaderException? lastTimeout = null;
 
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
             {
-                if (startAt == 0)
-                {
-                    var startPayload = new byte[6];
-                    BitConverter.GetBytes((uint)offset).CopyTo(startPayload, 0);
-                    BitConverter.GetBytes((ushort)len).CopyTo(startPayload, 4);
-                    var startResp = await link.RequestAsync(BlOpcodes.ProgStart, 0, startPayload, DefaultTimeout, ct).ConfigureAwait(false)
-                        ?? throw new BootloaderException("Brak odpowiedzi PROG_START.");
-                    CheckStatus(startResp, "PROG_START");
-                }
+                var startPayload = new byte[6];
+                BitConverter.GetBytes((uint)offset).CopyTo(startPayload, 0);
+                BitConverter.GetBytes((ushort)len).CopyTo(startPayload, 4);
+                var startResp = await link.RequestAsync(BlOpcodes.ProgStart, 0, startPayload, DefaultTimeout, ct).ConfigureAwait(false)
+                    ?? throw new BootloaderException("Brak odpowiedzi PROG_START.");
+                CheckStatus(startResp, "PROG_START");
 
-                for (var i = startAt * ChunkSize; i < len; i += ChunkSize)
+                for (var i = 0; i < len; i += ChunkSize)
                 {
                     var n = Math.Min(ChunkSize, len - i);
                     var seq = (byte)(i / ChunkSize);
@@ -200,7 +207,14 @@ public sealed class BootloaderFlasher(IBlLink link)
                 if (status == BlStatus.Ok) return;
                 if (status == BlStatus.Seq && endResp.Length > 1)
                 {
-                    startAt = endResp[1]; // first_missing chunk index — resend from there, no new PROG_START
+                    progress?.Report(new BlFlashProgress(offset, data.Length,
+                        $"blok @ 0x{offset:X}: BL_ST_SEQ (brak ramki #{endResp[1]}) — ponawiam cały blok (próba {attempt}/{maxAttempts})"));
+                    continue;
+                }
+                if (status == BlStatus.Crc)
+                {
+                    progress?.Report(new BlFlashProgress(offset, data.Length,
+                        $"blok @ 0x{offset:X}: BL_ST_CRC (blok doszedł uszkodzony) — ponawiam cały blok (próba {attempt}/{maxAttempts})"));
                     continue;
                 }
                 throw new BootloaderException($"PROG_END: błąd bootloadera ({status}).");
@@ -209,9 +223,8 @@ public sealed class BootloaderFlasher(IBlLink link)
             {
                 // A single dropped request/response (e.g. the target's 3-deep, interrupt-free CAN RX
                 // FIFO briefly overrun by the PROG_DATA burst) is transient — restart this block from a
-                // fresh PROG_START, same as an explicit SEQ NAK, instead of aborting the whole flash.
+                // fresh PROG_START, same as an explicit SEQ/CRC NAK, instead of aborting the whole flash.
                 lastTimeout = ex;
-                startAt = 0;
             }
         }
 
