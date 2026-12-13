@@ -1,0 +1,232 @@
+using CanSensorHub.Core.Can;
+using CanSensorHub.Core.Protocol;
+using CanSensorHub.Modules.CanGnssNode.Protocol;
+
+namespace CanSensorHub.Modules.CanGnssNode;
+
+/// <summary>
+/// GET_INFO reply. The four legacy fields (ProtocolVersion..Node) are always present; HwMajor.. appear
+/// once the frame is long enough for the 21 B layout, DeviceType/ProfileVersion/Capabilities once it's
+/// the full 28 B profile-2 frame (CanGnssNode has always been profile 2, but the decode is tolerant of a
+/// short reply the same way MpswpDeviceInfo is, since the shared envelope doesn't know that in advance).
+/// </summary>
+public sealed record CanGnssNodeDeviceInfo(
+    byte ProtocolVersion, byte FwMajor, byte FwMinor, byte Node,
+    byte? HwMajor = null, byte? HwMinor = null, ushort? BuildRevision = null,
+    CanGnssNodeInfoBuildFlags? BuildFlags = null, byte[]? Uid = null,
+    ushort? DeviceType = null, byte? ProfileVersion = null, uint? Capabilities = null)
+{
+    public bool HasExtendedInfo => HwMajor.HasValue;
+    public string? UidHex => Uid is null ? null : Convert.ToHexString(Uid);
+
+    public DeviceProfile Profile => ProfileVersion switch
+    {
+        >= (byte)DeviceProfile.Common => DeviceProfile.Common,
+        _ when HwMajor.HasValue => DeviceProfile.Legacy21B,
+        _ => DeviceProfile.Legacy4B,
+    };
+
+    public bool Supports(DeviceCapability capability) =>
+        Capabilities is { } caps && (caps & (uint)capability) != 0;
+
+    /// <summary>Węzeł pod tym adresem zgłasza inny typ urządzenia niż ten moduł obsługuje.</summary>
+    public bool DeviceTypeMismatch => DeviceType is { } dt && dt != CanGnssNodeInfo.DeviceType;
+
+    public static CanGnssNodeDeviceInfo From(DeviceIdentity id) => new(
+        id.ProtocolVersion, id.FwMajor, id.FwMinor, id.Node,
+        id.HwMajor, id.HwMinor, id.BuildRevision,
+        id.BuildFlags is { } bf ? (CanGnssNodeInfoBuildFlags)bf : null,
+        id.Uid, id.DeviceType, id.ProfileVersion, id.Capabilities);
+}
+
+public sealed record CanGnssNodeRtcTime(int Second, int Minute, int Hour, int Day, int Month, int Year, int WeekDay);
+
+/// <summary>READ_FIX (0x80) — spójna migawka ostatniego rozwiązania GNSS, 32 B (device.yaml's device_opcodes.READ_FIX).</summary>
+public sealed record CanGnssNodeFixSnapshot(
+    uint UnixTime, ushort Ms, double LatitudeDeg, double LongitudeDeg,
+    double AltitudeEllipsoidM, double AltitudeMslM, double SpeedMs, double CourseDeg,
+    byte Satellites, CanGnssNodeFixType FixType, double Hdop, byte AgeS,
+    bool Valid, bool Averaged, bool Pps)
+{
+    public static CanGnssNodeFixSnapshot Parse(byte[] d)
+    {
+        var flags = d[31];
+        return new CanGnssNodeFixSnapshot(
+            UnixTime: BitConverter.ToUInt32(d, 0),
+            Ms: BitConverter.ToUInt16(d, 4),
+            LatitudeDeg: BitConverter.ToInt32(d, 6) * 0.0000001,
+            LongitudeDeg: BitConverter.ToInt32(d, 10) * 0.0000001,
+            AltitudeEllipsoidM: BitConverter.ToInt32(d, 14) * 0.01,
+            AltitudeMslM: BitConverter.ToInt32(d, 18) * 0.01,
+            SpeedMs: BitConverter.ToUInt16(d, 22) * 0.01,
+            CourseDeg: BitConverter.ToUInt16(d, 24) * 0.01,
+            Satellites: d[26],
+            FixType: Enum.IsDefined(typeof(CanGnssNodeFixType), d[27]) ? (CanGnssNodeFixType)d[27] : CanGnssNodeFixType.None,
+            Hdop: BitConverter.ToUInt16(d, 28) * 0.01,
+            AgeS: d[30],
+            Valid: (flags & 0x01) != 0, Averaged: (flags & 0x02) != 0, Pps: (flags & 0x04) != 0);
+    }
+}
+
+/// <summary>GET_GNSS_TIME (0x81) — czas wzorcowy węzła, 7 B.</summary>
+public sealed record CanGnssNodeGnssTime(uint UnixTime, ushort Ms, bool Fix, bool Pps, bool Holdover)
+{
+    public static CanGnssNodeGnssTime Parse(byte[] d) => new(
+        BitConverter.ToUInt32(d, 0), BitConverter.ToUInt16(d, 4),
+        (d[6] & 0x01) != 0, (d[6] & 0x02) != 0, (d[6] & 0x04) != 0);
+}
+
+/// <summary>GET_SKY (0x82) — stan odbioru, 8 B.</summary>
+public sealed record CanGnssNodeSkyStatus(byte SatsInView, byte SatsUsed, byte Cn0Max, byte Cn0Avg, double Pdop, double Vdop)
+{
+    public static CanGnssNodeSkyStatus Parse(byte[] d) => new(
+        d[0], d[1], d[2], d[3], BitConverter.ToUInt16(d, 4) * 0.01, BitConverter.ToUInt16(d, 6) * 0.01);
+}
+
+/// <summary>
+/// Typed request/response layer for one CanGnssNode instance, built on the shared envelope codec —
+/// identical structure to MpswpDeviceClient/MpccDeviceClient. Etap 2a only (see CanGnssNodeProtocol.cs):
+/// no READ_SENSOR/LIST_SENSORS/parameters, because the running E1 image doesn't report those
+/// capabilities yet.
+/// </summary>
+public sealed class CanGnssNodeDeviceClient : IDisposable
+{
+    private readonly CanBusService _bus;
+    private readonly StreamAssembler _asm = new();
+
+    public byte NodeId { get; set; }
+
+    public event EventHandler<TelemetryRaw>? TelemetryReceived;
+    public event EventHandler<ResponseMessage>? ResponseReceived;
+    public event EventHandler<EventMessage>? EventReceived;
+    public event EventHandler<CanGnssNodeDeviceInfo>? InfoReceived;
+    public event EventHandler<DeviceStatusReport>? DeviceStatusReceived;
+    public event EventHandler<DeviceCounters>? CountersReceived;
+    public event EventHandler<CanGnssNodeRtcTime>? TimeReceived;
+    public event EventHandler<CanGnssNodeFixSnapshot>? FixReceived;
+    public event EventHandler<CanGnssNodeGnssTime>? GnssTimeReceived;
+    public event EventHandler<CanGnssNodeSkyStatus>? SkyReceived;
+    public event EventHandler<string>? Error;
+
+    public CanGnssNodeDeviceClient(CanBusService bus, byte nodeId)
+    {
+        _bus = bus;
+        NodeId = nodeId;
+        _asm.TransferAbandoned += OnTransferAbandoned;
+        _bus.FrameReceived += OnFrameReceived;
+    }
+
+    private void OnTransferAbandoned(object? sender, StreamTransferAbandoned a)
+    {
+        var op = Enum.IsDefined(typeof(CanGnssNodeReqOp), a.Obj) ? ((CanGnssNodeReqOp)a.Obj).ToString() : $"0x{a.Obj:X2}";
+        var why = a.Reason == StreamAbandonReason.Timeout ? "przekroczony czas oczekiwania" : "nadszedł kolejny transfer";
+        var missing = a.MissingIndices.Length > 0 ? string.Join(", ", a.MissingIndices) : "—";
+        Error?.Invoke(this, $"Porzucono niekompletną odpowiedź {op} (ARG=0x{a.Arg:X2}): brak segmentów {missing}; {why}.");
+    }
+
+    private void OnFrameReceived(object? sender, CanFrame frame)
+    {
+        var id = CanId.Unpack(frame.Id);
+        if (id.Node != NodeId) return;
+
+        try
+        {
+            switch ((CanFunc)id.Func)
+            {
+                case CanFunc.Telemetry:
+                    HandleTelemetry(EnvelopeCodec.ParseTelemetry(id, frame.Data));
+                    break;
+                case CanFunc.Response:
+                    HandleResponse(EnvelopeCodec.ParseResponse(id, frame.Data));
+                    break;
+                case CanFunc.Stream:
+                    HandleStream(EnvelopeCodec.ParseStream(id, frame.Data));
+                    break;
+                case CanFunc.Event:
+                    EventReceived?.Invoke(this, EnvelopeCodec.ParseEvent(id, frame.Data));
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Error?.Invoke(this, ex.Message);
+        }
+    }
+
+    private void HandleTelemetry(TelemetryRaw t) => TelemetryReceived?.Invoke(this, t);
+
+    private void HandleResponse(ResponseMessage r)
+    {
+        if (r.Opcode == (byte)CanGnssNodeReqOp.GetStatus && r.Status == StatusCode.Ok)
+        {
+            DeviceStatusReceived?.Invoke(this, DeviceStatusReport.Parse(r.Data));
+        }
+        else if (r.Opcode == (byte)CanGnssNodeReqOp.GetTime && r.Status == StatusCode.Ok && r.Data.Length >= 7)
+        {
+            TimeReceived?.Invoke(this, ParseTime(r.Data));
+        }
+        else if (r.Opcode == (byte)CanGnssNodeReqOp.GetGnssTime && r.Status == StatusCode.Ok && r.Data.Length >= 7)
+        {
+            GnssTimeReceived?.Invoke(this, CanGnssNodeGnssTime.Parse(r.Data));
+        }
+        ResponseReceived?.Invoke(this, r);
+    }
+
+    private void HandleStream(StreamSegment seg)
+    {
+        var data = _asm.Push(seg);
+        if (data is null) return;
+
+        if (seg.Obj == (byte)CanGnssNodeReqOp.GetInfo && data.Length >= DeviceIdentity.Length4B)
+        {
+            // Dekodowanie ramki identyfikacyjnej należy do warstwy wspólnej — patrz MpswpDeviceClient.
+            InfoReceived?.Invoke(this, CanGnssNodeDeviceInfo.From(DeviceIdentity.Parse(data)));
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.GetCounters && data.Length >= 16)
+        {
+            CountersReceived?.Invoke(this, DeviceCounters.Parse(data));
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.ReadFix && data.Length >= 32)
+        {
+            FixReceived?.Invoke(this, CanGnssNodeFixSnapshot.Parse(data));
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.GetSky && data.Length >= 8)
+        {
+            SkyReceived?.Invoke(this, CanGnssNodeSkyStatus.Parse(data));
+        }
+    }
+
+    private static CanGnssNodeRtcTime ParseTime(byte[] d) => new(d[0], d[1], d[2], d[3], d[4], 2000 + d[5], d[6]);
+
+    // --- requests (PC -> node) ---------------------------------------------------------------------
+
+    private Task Send(CanGnssNodeReqOp op, byte arg = 0, ReadOnlyMemory<byte> data = default, CancellationToken ct = default)
+        => _bus.SendAsync(EnvelopeCodec.BuildRequest(NodeId, (byte)op, arg, data.Span), ct);
+
+    public Task PingAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.Ping, ct: ct);
+    public Task GetInfoAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetInfo, ct: ct);
+    public Task ReadAvgAsync(CanGnssNodeChannel channel, CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadAvg, (byte)channel, ct: ct);
+    public Task GetTimeAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetTime, ct: ct);
+    public Task SetTimeAsync(int sec, int min, int hour, int day, int month, int year, int weekDay = 1, CancellationToken ct = default) =>
+        Send(CanGnssNodeReqOp.SetTime, data: new byte[] { (byte)sec, (byte)min, (byte)hour, (byte)day, (byte)month, (byte)(year % 100), (byte)weekDay }, ct: ct);
+    public Task GetStatusAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetStatus, ct: ct);
+    public Task ResetAsync(CancellationToken ct = default) =>
+        Send(CanGnssNodeReqOp.Reset, data: new byte[] { CommandGuard.Reset }, ct: ct);
+    public Task EnterBootloaderAsync(CancellationToken ct = default) =>
+        Send(CanGnssNodeReqOp.EnterBootloader, data: new byte[] { CommandGuard.EnterBootloader }, ct: ct);
+    public Task GetCapabilitiesAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetCapabilities, ct: ct);
+    public Task GetCountersAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetCounters, ct: ct);
+    public Task ClearCountersAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ClearCounters, ct: ct);
+
+    public Task ReadFixAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadFix, ct: ct);
+    public Task GetGnssTimeAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetGnssTime, ct: ct);
+    public Task GetSkyAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetSky, ct: ct);
+    /// <summary>GNSS_RESTART — guard 0xC5 obowiązkowy; cold/full cold gubią efemerydy, TTFF rośnie do minut.</summary>
+    public Task GnssRestartAsync(CanGnssNodeGnssRestartKind kind, CancellationToken ct = default) =>
+        Send(CanGnssNodeReqOp.GnssRestart, data: new byte[] { 0xC5, (byte)kind }, ct: ct);
+
+    public void Dispose()
+    {
+        _bus.FrameReceived -= OnFrameReceived;
+    }
+}

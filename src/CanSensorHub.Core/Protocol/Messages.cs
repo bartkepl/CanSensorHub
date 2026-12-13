@@ -77,6 +77,27 @@ public readonly record struct DeviceStatusReport(byte Sys, byte Err, ushort Pres
     }
 }
 
+/// <summary>
+/// GET_COUNTERS reply — link-layer diagnostic counters, identical 16-byte layout for every node
+/// (CanBusCommon/protocol/common.yaml's <c>counters_layout</c>), sent as a STREAM transfer (no
+/// record structure, segments filled to 7 B each):
+///   [0:3] RX_FRAMES u32 LE, [4:7] TX_FRAMES u32 LE, [8:9] TX_DROPPED u16 LE,
+///   [10:11] RX_DROPPED u16 LE, [12:13] BUSOFF u16 LE, [14:15] I2C_ERR u16 LE.
+/// </summary>
+public readonly record struct DeviceCounters(uint RxFrames, uint TxFrames, ushort TxDropped, ushort RxDropped, ushort Busoff, ushort I2cErr)
+{
+    public static DeviceCounters Parse(ReadOnlySpan<byte> data)
+    {
+        uint rxFrames = data.Length >= 4 ? BitConverter.ToUInt32(data.Slice(0, 4)) : 0;
+        uint txFrames = data.Length >= 8 ? BitConverter.ToUInt32(data.Slice(4, 4)) : 0;
+        ushort txDropped = data.Length >= 10 ? BitConverter.ToUInt16(data.Slice(8, 2)) : (ushort)0;
+        ushort rxDropped = data.Length >= 12 ? BitConverter.ToUInt16(data.Slice(10, 2)) : (ushort)0;
+        ushort busoff = data.Length >= 14 ? BitConverter.ToUInt16(data.Slice(12, 2)) : (ushort)0;
+        ushort i2cErr = data.Length >= 16 ? BitConverter.ToUInt16(data.Slice(14, 2)) : (ushort)0;
+        return new DeviceCounters(rxFrames, txFrames, txDropped, rxDropped, busoff, i2cErr);
+    }
+}
+
 [Flags]
 public enum DeviceSysFlags : byte
 {

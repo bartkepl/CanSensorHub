@@ -7,27 +7,209 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:CanGnssNodeDeviceViewModel}"
              Background="{DynamicResource Brush.Bg}">
-    <StackPanel Margin="16" MaxWidth="560" HorizontalAlignment="Left">
-        <TextBlock Text="{Binding HeaderText}" FontSize="16" FontWeight="Bold"
-                   Foreground="{DynamicResource Brush.Fg}" Margin="0,0,0,8" />
-        <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="4"
-                Background="{DynamicResource Brush.Panel}" Padding="12">
-            <StackPanel>
-                <TextBlock FontWeight="Bold" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,0,6"
-                           Text="Etap 1: obsługiwane jest wyłącznie programowanie przez bootloader" />
-                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Brush.Fg}">
-                    Aplikacja CanGnssNode jest jeszcze na wczesnym etapie (E1/E2) — ten moduł nie odpytuje
-                    węzła ani nie dekoduje telemetrii. Wgrywanie firmware przez CAN działa już teraz: w
-                    oknie głównym otwórz zakładkę <Run FontWeight="Bold">Bootloader</Run> i wybierz typ
-                    modułu <Run FontWeight="Bold">GNSS</Run> — adres bootloadera i DEVICE_TYPE są pobierane
-                    stąd automatycznie.
-                </TextBlock>
-                <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Opacity="0.7" FontSize="11"
-                           Foreground="{DynamicResource Brush.Fg}">
-                    Odczyty, zdarzenia i parametry (profil 2 CanBusCommon, device.yaml) przyjdą w Etapie 2,
-                    gdy aplikacja węzła zacznie nadawać telemetrię.
-                </TextBlock>
+    <UserControl.Resources>
+        <Style TargetType="GroupBox">
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Margin" Value="4,2" />
+        </Style>
+        <Style x:Key="ErrFlagCheckBox" TargetType="CheckBox">
+            <Setter Property="Margin" Value="4,4" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSet}" Value="True">
+                    <Setter Property="FontWeight" Value="Bold" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <TabControl Margin="4" Background="Transparent">
+        <!-- ===================== Pulpit ===================== -->
+        <TabItem Header="Pulpit">
+            <DockPanel Margin="8">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Warning}" Padding="10,6" Margin="0,0,0,8" CornerRadius="4"
+                        Visibility="{Binding HasFirmwareCompatWarning, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding FirmwareCompatWarning}" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+                </Border>
+
+                <GroupBox DockPanel.Dock="Top" Header="Informacje o urządzeniu (GET_INFO)" Margin="0,0,0,8">
+                    <StackPanel>
+                        <Grid Margin="0,2,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="140" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Układ identyfikatora:" Opacity="0.7" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ProtocolVersionText}" FontFamily="Consolas" />
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="Firmware:" Opacity="0.7" />
+                            <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding FwVersionText}" FontFamily="Consolas" FontWeight="Bold" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Wersja sprzętu (HW):" Opacity="0.7" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HwVersionText}" FontFamily="Consolas" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Build #:" Opacity="0.7" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding BuildRevisionText}" FontFamily="Consolas" Margin="0,4,0,0" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Profil / typ urządzenia:" Opacity="0.7" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ProfileText}" FontFamily="Consolas" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding DeviceTypeText}" FontFamily="Consolas" Margin="0,4,0,0" Grid.ColumnSpan="2" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="CAPABILITIES:" Opacity="0.7" Margin="0,4,0,0" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding CapabilitiesText}" FontFamily="Consolas" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        </Grid>
+                        <Button Content="Odśwież GET_INFO" Command="{Binding RefreshInfoCommand}" Margin="0,8,0,0" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </GroupBox>
+
+                <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding DashboardTiles}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="4"
+                                    Background="{DynamicResource Brush.Panel}" Margin="4" Padding="10" MinWidth="165" MinHeight="96">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontSize="12" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding DisplayValue}" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource Brush.Fg}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Unit}" FontSize="12" Opacity="0.6" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+        </TabItem>
+
+        <!-- ===================== GNSS ===================== -->
+        <TabItem Header="GNSS">
+            <StackPanel Margin="8">
+                <TextBlock Text="Kanały pozycji/orientacji z Pulpitu nadchodzą cyklicznie (TELEMETRY); poniższe to odczyt na żądanie." Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8" />
+                <GroupBox Header="READ_FIX — migawka ostatniego rozwiązania">
+                    <StackPanel>
+                        <Button Content="Odczytaj (READ_FIX)" Command="{Binding ReadFixCommand}" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding FixText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="GET_SKY — stan odbioru">
+                    <StackPanel>
+                        <Button Content="Odczytaj (GET_SKY)" Command="{Binding GetSkyCommand}" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding SkyText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="GET_GNSS_TIME — czas wzorcowy węzła">
+                    <StackPanel>
+                        <Button Content="Odczytaj (GET_GNSS_TIME)" Command="{Binding GetGnssTimeCommand}" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding GnssTimeText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="GNSS_RESTART">
+                    <StackPanel Orientation="Horizontal">
+                        <ComboBox ItemsSource="{Binding RestartKinds}" SelectedItem="{Binding RestartKind}" Width="120" VerticalAlignment="Center" />
+                        <Button Content="Restartuj odbiornik" Command="{Binding GnssRestartCommand}" />
+                        <TextBlock Text="Cold/Full cold gubią efemerydy — TTFF rośnie do minut." Opacity="0.7" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </GroupBox>
             </StackPanel>
-        </Border>
-    </StackPanel>
+        </TabItem>
+
+        <!-- ===================== Status ===================== -->
+        <TabItem Header="Status">
+            <StackPanel Margin="8">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="Odśwież" Command="{Binding RefreshStatusCommand}" />
+                    <Button Content="Reset urządzenia" Command="{Binding ResetDeviceCommand}" />
+                    <TextBlock Text="{Binding HealthySensorCount, StringFormat='Sprawne źródła: {0}'}" VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="Bold" />
+                </StackPanel>
+                <Border Background="{DynamicResource Brush.Danger}" Padding="10,6" Margin="0,0,0,8" CornerRadius="4"
+                        Visibility="{Binding IsCritical, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="KRYTYCZNY BŁĄD!" FontWeight="Bold" Foreground="White" FontSize="14" />
+                </Border>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <GroupBox Header="Podsystemy (SYS) — zielony = sprawny" Grid.Column="0">
+                        <ItemsControl ItemsSource="{Binding SysFlagIndicators}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSet, Mode=OneWay}"
+                                              IsHitTestVisible="False" ToolTip="{Binding Description}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </GroupBox>
+                    <GroupBox Header="Błędy (ERR) — zaznaczone = problem" Grid.Column="1">
+                        <ItemsControl ItemsSource="{Binding ErrFlagIndicators}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSet, Mode=OneWay}" IsHitTestVisible="False"
+                                              ToolTip="{Binding Description}" Style="{StaticResource ErrFlagCheckBox}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </GroupBox>
+                </Grid>
+                <GroupBox Header="Liczniki diagnostyczne (GET_COUNTERS)" Visibility="{Binding CanUseCounters, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Odśwież" Command="{Binding RefreshCountersCommand}" />
+                            <Button Content="Wyzeruj (CLEAR_COUNTERS)" Command="{Binding ClearCountersCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding CountersText}" FontFamily="Consolas" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </TabItem>
+
+        <!-- ===================== Czas ===================== -->
+        <TabItem Header="Czas">
+            <StackPanel Margin="8">
+                <GroupBox Header="Zegar RTC (MCP79410)">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Odczytaj" Command="{Binding ReadTimeCommand}" />
+                        <TextBlock Text="{Binding DeviceTimeText}" VerticalAlignment="Center" Margin="12,0" FontFamily="Consolas" FontSize="14" />
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Ustawienie czasu">
+                    <StackPanel>
+                        <Button Content="Ustaw z zegara PC" Command="{Binding SetTimeFromPcCommand}" HorizontalAlignment="Left" />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <DatePicker SelectedDate="{Binding ManualTime}" />
+                            <Button Content="Ustaw ręcznie" Command="{Binding SetTimeManualCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </TabItem>
+
+        <!-- ===================== Zdarzenia ===================== -->
+        <TabItem Header="Zdarzenia">
+            <DataGrid ItemsSource="{Binding EventLog}" AutoGenerateColumns="False" IsReadOnly="True" Margin="8">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Czas" Binding="{Binding Timestamp, StringFormat='HH:mm:ss.fff'}" Width="110" />
+                    <DataGridTextColumn Header="Źródło" Binding="{Binding Source}" Width="160" />
+                    <DataGridTextColumn Header="Kod" Binding="{Binding Code}" Width="140" />
+                    <DataGridTextColumn Header="Opis" Binding="{Binding Description}" Width="280" />
+                    <DataGridTextColumn Header="Dane" Binding="{Binding DataHex}" Width="*" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </TabItem>
+    </TabControl>
 </UserControl>
