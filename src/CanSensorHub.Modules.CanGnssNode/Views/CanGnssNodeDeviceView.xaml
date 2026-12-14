@@ -257,55 +257,61 @@
 
         <!-- ===================== GNSS ===================== -->
         <TabItem Header="GNSS">
-            <StackPanel Margin="8">
-                <TextBlock Text="Kanały pozycji/orientacji z Pulpitu nadchodzą cyklicznie (TELEMETRY); poniższe to odczyt na żądanie." Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8" />
-                <GroupBox Header="READ_FIX — migawka ostatniego rozwiązania">
-                    <StackPanel>
-                        <Button Content="Odczytaj (READ_FIX)" Command="{Binding ReadFixCommand}" HorizontalAlignment="Left" />
-                        <TextBlock Text="{Binding FixText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="GET_SKY — stan odbioru">
-                    <StackPanel>
-                        <Button Content="Odczytaj (GET_SKY)" Command="{Binding GetSkyCommand}" HorizontalAlignment="Left" />
-                        <TextBlock Text="{Binding SkyText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="GET_GNSS_TIME — czas wzorcowy węzła">
-                    <StackPanel>
-                        <Button Content="Odczytaj (GET_GNSS_TIME)" Command="{Binding GetGnssTimeCommand}" HorizontalAlignment="Left" />
-                        <TextBlock Text="{Binding GnssTimeText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="GNSS_RESTART">
-                    <StackPanel Orientation="Horizontal">
-                        <ComboBox ItemsSource="{Binding RestartKinds}" SelectedItem="{Binding RestartKind}" Width="120" VerticalAlignment="Center" />
-                        <Button Content="Restartuj odbiornik" Command="{Binding GnssRestartCommand}" />
-                        <TextBlock Text="Cold/Full cold gubią efemerydy — TTFF rośnie do minut." Opacity="0.7" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
-                    </StackPanel>
-                </GroupBox>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="8">
+                    <TextBlock Text="Kanały pozycji/orientacji z Pulpitu nadchodzą cyklicznie (TELEMETRY); poniższe to odczyt na żądanie." Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <WrapPanel>
+                        <GroupBox Header="READ_FIX — migawka ostatniego rozwiązania" Width="430">
+                            <StackPanel>
+                                <Button Content="Odczytaj (READ_FIX)" Command="{Binding ReadFixCommand}" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding FixText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="GET_SKY — stan odbioru" Width="430">
+                            <StackPanel>
+                                <Button Content="Odczytaj (GET_SKY)" Command="{Binding GetSkyCommand}" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding SkyText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="GET_GNSS_TIME — czas wzorcowy węzła" Width="430">
+                            <StackPanel>
+                                <Button Content="Odczytaj (GET_GNSS_TIME)" Command="{Binding GetGnssTimeCommand}" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding GnssTimeText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="GNSS_RESTART" Width="430">
+                            <StackPanel Orientation="Horizontal">
+                                <ComboBox ItemsSource="{Binding RestartKinds}" SelectedItem="{Binding RestartKind}" Width="120" VerticalAlignment="Center" />
+                                <Button Content="Restartuj odbiornik" Command="{Binding GnssRestartCommand}" />
+                                <TextBlock Text="Cold/Full cold gubią efemerydy — TTFF rośnie do minut." Opacity="0.7" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </GroupBox>
+                    </WrapPanel>
 
-                <TextBlock Text="Od build 5: diagnostyka i konfiguracja odbiornika Quectel L76-L. Podgląd tekstowy — docelowa zakładka z wykresem nieba i wykresem C/N0 czeka na wybór makiety GUI."
-                           Opacity="0.7" TextWrapping="Wrap" Margin="0,8,0,8" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}" />
-                <GroupBox Header="GET_GNSS_DIAG — diagnostyka odbiornika" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Content="Odczytaj (GET_GNSS_DIAG)" Command="{Binding GetGnssDiagCommand}" HorizontalAlignment="Left" />
-                        <TextBlock Text="{Binding GnssDiagText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="GET_SATS — satelity z GSV" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Content="Odczytaj (GET_SATS)" Command="{Binding GetSatsCommand}" HorizontalAlignment="Left" />
-                        <TextBlock Text="{Binding SatsText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="GET_GNSS_INFO — łącze i konfiguracja odbiornika" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Content="Odczytaj (GET_GNSS_INFO)" Command="{Binding GetGnssInfoCommand}" HorizontalAlignment="Left" />
-                        <TextBlock Text="{Binding GnssInfoText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
-                    </StackPanel>
-                </GroupBox>
-            </StackPanel>
+                    <TextBlock Text="Od build 5: diagnostyka i konfiguracja odbiornika Quectel L76-L. Podgląd tekstowy — docelowa zakładka z wykresem nieba i wykresem C/N0 czeka na wybór makiety GUI."
+                               Opacity="0.7" TextWrapping="Wrap" Margin="0,8,0,8" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}" />
+                    <WrapPanel Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
+                        <GroupBox Header="GET_GNSS_DIAG — diagnostyka odbiornika" Width="430">
+                            <StackPanel>
+                                <Button Content="Odczytaj (GET_GNSS_DIAG)" Command="{Binding GetGnssDiagCommand}" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding GnssDiagText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="GET_SATS — satelity z GSV" Width="430">
+                            <StackPanel>
+                                <Button Content="Odczytaj (GET_SATS)" Command="{Binding GetSatsCommand}" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding SatsText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="GET_GNSS_INFO — łącze i konfiguracja odbiornika" Width="430">
+                            <StackPanel>
+                                <Button Content="Odczytaj (GET_GNSS_INFO)" Command="{Binding GetGnssInfoCommand}" HorizontalAlignment="Left" />
+                                <TextBlock Text="{Binding GnssInfoText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                            </StackPanel>
+                        </GroupBox>
+                    </WrapPanel>
+                </StackPanel>
+            </ScrollViewer>
         </TabItem>
 
         <!-- ===================== Diagnostyka GNSS (Kokpit) ===================== -->
@@ -545,7 +551,7 @@
                                         <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" FontFamily="Consolas" Opacity="0.8"
                                                    Visibility="{Binding IsUnixDate, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0" />
                                         <TextBlock Grid.Column="5" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.6"
-                                                   TextTrimming="CharacterEllipsis" Margin="8,0,0,0" />
+                                                   TextWrapping="Wrap" Margin="8,0,0,0" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>

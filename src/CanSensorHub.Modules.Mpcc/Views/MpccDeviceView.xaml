@@ -329,7 +329,7 @@
                                         <TextBlock Grid.Column="2" Text="{Binding Unit}" VerticalAlignment="Center" Opacity="0.7" />
                                         <Button Grid.Column="3" Content="Zapisz" Command="{Binding WriteCommand}" IsEnabled="{Binding IsReadOnly, Converter={StaticResource InverseBool}}" />
                                         <TextBlock Grid.Column="4" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.6"
-                                                   TextTrimming="CharacterEllipsis" Margin="8,0,0,0" />
+                                                   TextWrapping="Wrap" Margin="8,0,0,0" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
