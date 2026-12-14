@@ -22,7 +22,11 @@ namespace CanSensorHub.Modules.CanGeigerProbe.Protocol;
 /// TUBE_HV (zadeklarowany w calibration_channels, ale praktycznie bezużyteczny do E4 — generator HV
 /// jeszcze nie działa, więc CAL_POINT na tym torze zwróci najpewniej ERR_NOT_READY). Część C (widok
 /// dozymetryczny, DOSE_ALARM/HV_FAULT, narzędzie charakterystyki plateau, symulator) zostaje otwarta do
-/// RADIOMETRY.
+/// RADIOMETRY. Build 8 (zgłoszenie 2026-12-14-CanGeigerProbe-obraz-build8.md) zaczyna faktycznie zgłaszać
+/// TIME_SYNC i ADDR_CONFLICT_DETECT (obie były od początku w device.yaml, więc <see
+/// cref="CanGeigerProbeCapabilities"/>.Mask i tutejsza obsługa już to pokrywały — zmienia się tylko
+/// CAPABILITIES *zgłaszane przez obraz*, nie kod Huba) oraz stroi taktowanie magistrali CAN (ADR 0009,
+/// bez wpływu na ramki).
 /// </summary>
 public static class CanGeigerProbeNodes
 {
@@ -44,7 +48,7 @@ public static class CanGeigerProbeInfo
     public const byte FwVersionMinor = 0;
     public const byte HwVersionMajor = 1;
     public const byte HwVersionMinor = 0;
-    public const ushort BuildRevision = 7;
+    public const ushort BuildRevision = 8;
 
     public const byte ProtocolVersion = 1;
     public const ushort DeviceType = 0x0004;
