@@ -145,6 +145,8 @@ public enum DeviceCapability : uint
     // Od rewizji 2.1 warstwy wspólnej (CanBusCommon ADR 0007).
     TimeSource = 1u << 20,
     TimeSyncPrecise = 1u << 21,
+    // Od rewizji 2.2 warstwy wspólnej (CanBusCommon ADR 0010): kalibracja torów liczona w węźle.
+    CalPoint = 1u << 22,
 }
 
 /// <summary>

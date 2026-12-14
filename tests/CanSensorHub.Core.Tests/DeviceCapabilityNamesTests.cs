@@ -16,6 +16,7 @@ public class DeviceCapabilityNamesTests
     [InlineData(DeviceCapability.Gnss, "GNSS")]
     [InlineData(DeviceCapability.AddrConflictDetect, "ADDR_CONFLICT_DETECT")]
     [InlineData(DeviceCapability.SensorFusion, "SENSOR_FUSION")]
+    [InlineData(DeviceCapability.CalPoint, "CAL_POINT")]
     public void Pojedyncza_zdolnosc_dostaje_nazwe_warstwy_wspolnej(DeviceCapability capability, string expected)
     {
         Assert.Equal(expected, DeviceCapabilityNames.Describe((uint)capability));
@@ -51,9 +52,9 @@ public class DeviceCapabilityNamesTests
     [Fact]
     public void Bit_spoza_wyliczenia_jest_wypisany_nie_pominiety()
     {
-        // Bit 20 (TIME_SOURCE) jest znany od rewizji 2.1 warstwy wspólnej — pierwszym
-        // nieprzydzielonym jest bit 22.
-        Assert.Equal("TELEMETRY, bit22", DeviceCapabilityNames.Describe(0x00400001u));
+        // Bit 22 (CAL_POINT) jest znany od rewizji 2.2 warstwy wspólnej — pierwszym
+        // nieprzydzielonym jest bit 23.
+        Assert.Equal("TELEMETRY, bit23", DeviceCapabilityNames.Describe(0x00800001u));
     }
 
     [Fact]

@@ -172,3 +172,38 @@ public class DeviceStatusReportTests
         Assert.Equal(0, status.NHealthy);
     }
 }
+
+/// <summary>
+/// CAL_POINT (common_practice_opcode 0x23, CanBusCommon ADR 0010) jest komendą RESPONSE, nie STREAM —
+/// SPREAD jest opcjonalny i leży na końcu układu, więc węzeł starszy od rewizji odpowie samym X (4 B).
+/// </summary>
+public class CalPointCodecTests
+{
+    [Fact]
+    public void BuildRequest_uklada_POINT_i_REF()
+    {
+        var payload = CalPointCodec.BuildRequest(CalPointKind.B, reference: -1234);
+
+        Assert.Equal(5, payload.Length);
+        Assert.Equal(1, payload[0]);
+        Assert.Equal(-1234, BitConverter.ToInt32(payload, 1));
+    }
+
+    [Fact]
+    public void Parse_szesciobajtowej_odpowiedzi_czyta_SPREAD()
+    {
+        var result = CalPointResult.Parse([0x10, 0x27, 0x00, 0x00, 0x05, 0x00]); // X=10000, SPREAD=5
+
+        Assert.Equal(10000, result.X);
+        Assert.Equal((ushort)5, result.Spread);
+    }
+
+    [Fact]
+    public void Parse_czterobajtowej_odpowiedzi_nie_ma_SPREAD()
+    {
+        var result = CalPointResult.Parse([0x10, 0x27, 0x00, 0x00]); // X=10000, bez SPREAD
+
+        Assert.Equal(10000, result.X);
+        Assert.Null(result.Spread);
+    }
+}

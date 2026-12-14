@@ -153,6 +153,38 @@ public enum CpuFaultCode : byte
     FlashEcc = 6,
 }
 
+/// <summary>CAL_POINT (common_practice_opcode 0x23, capability CAL_POINT, CanBusCommon ADR 0010) point identifier — request byte [0].</summary>
+public enum CalPointKind : byte { A = 0, B = 1 }
+
+/// <summary>
+/// CAL_POINT reply — a RESPONSE, not a STREAM, since the payload never exceeds 6 B. X is mandatory;
+/// SPREAD is optional (CanBusCommon's <c>cal_point_response_layout</c> marks it <c>optional: true</c>,
+/// and optional fields sit at the end of a layout) — a node may answer with either 4 or 6 bytes, so
+/// Spread is null rather than 0 when the node didn't send it, to not be confused with an actually-stable
+/// (zero-spread) reading.
+/// </summary>
+public readonly record struct CalPointResult(int X, ushort? Spread)
+{
+    public static CalPointResult Parse(ReadOnlySpan<byte> data)
+    {
+        var x = data.Length >= 4 ? BitConverter.ToInt32(data.Slice(0, 4)) : 0;
+        ushort? spread = data.Length >= 6 ? BitConverter.ToUInt16(data.Slice(4, 2)) : null;
+        return new CalPointResult(x, spread);
+    }
+}
+
+public static class CalPointCodec
+{
+    /// <summary>Request payload: POINT u8, REF i32 LE — 5 B, per <c>cal_point_request_layout</c>. ARG (opcode argument) carries the quantity id, not part of this payload.</summary>
+    public static byte[] BuildRequest(CalPointKind point, int reference)
+    {
+        var buf = new byte[5];
+        buf[0] = (byte)point;
+        BitConverter.GetBytes(reference).CopyTo(buf, 1);
+        return buf;
+    }
+}
+
 [Flags]
 public enum DeviceSysFlags : byte
 {
