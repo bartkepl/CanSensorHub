@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CanSensorHub.Core.Protocol;
+using CanSensorHub.Modules.CanGeigerProbe.Protocol;
 
 namespace CanSensorHub.Modules.CanGeigerProbe.ViewModels;
 
@@ -64,6 +65,8 @@ public partial class ParamEditRowVm(ParamDescriptor descriptor, Func<ParamDescri
     /// <summary>Everything else: f32 calibration coefficients get decimals, integer types (periods, counts, weights...) show as plain whole numbers.</summary>
     public bool IsPlainNumeric => IsNumeric && !IsHex;
     private bool IsFloatType => Descriptor.Type == ParamValueType.F32;
+    /// <summary>u32-seconds-since-epoch params (CAL_DATE) also show a formatted local date/time next to the raw numeric edit box — editing stays on the raw seconds (that's what WRITE_PARAM actually carries).</summary>
+    public bool IsUnixDate => Descriptor.DisplayAsUnixDate;
 
     [ObservableProperty] private double _value = descriptor.Default;
     [ObservableProperty] private bool _hasPendingRead;
@@ -85,7 +88,13 @@ public partial class ParamEditRowVm(ParamDescriptor descriptor, Func<ParamDescri
         OnPropertyChanged(nameof(ComboValue));
         OnPropertyChanged(nameof(NumericText));
         OnPropertyChanged(nameof(HexText));
+        OnPropertyChanged(nameof(DateText));
     }
+
+    /// <summary>Only meaningful when <see cref="IsUnixDate"/> — Value is treated as whole UNIX seconds.</summary>
+    public string DateText => Value <= 0
+        ? "brak (nie kalibrowano)"
+        : DateTimeOffset.FromUnixTimeSeconds((long)Math.Round(Value)).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
 
     public bool BoolValue
     {
@@ -140,6 +149,134 @@ public partial class FlagIndicatorVm : ObservableObject
     public required string Description { get; init; }
     public bool IsDanger { get; init; }
     [ObservableProperty] private bool _isSet;
+}
+
+/// <summary>
+/// One row of the Sensors tab. Minimal — no WARN/ERR styling since CanGeigerProbe doesn't declare
+/// RANGE_LIMITS, just presence/fault status and the last READ_SENSOR readings as plain text.
+/// </summary>
+public partial class SensorRowVm(string name, CanGeigerProbeSensor sensor, Func<Task> onRead) : ObservableObject
+{
+    public string Name { get; } = name;
+    public CanGeigerProbeSensor Sensor { get; } = sensor;
+    [ObservableProperty] private string _status = "?";
+    [ObservableProperty] private string _lastReading = "—";
+    [ObservableProperty] private bool _isReading;
+    [ObservableProperty] private DateTimeOffset? _lastUpdate;
+
+    public bool IsPresent => Status == "obecny";
+
+    partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(IsPresent));
+
+    // reading_status_codes (common.yaml): OK=0, WARN_LOW=1, WARN_HIGH=2, ERR_LOW=3, ERR_HIGH=4.
+    private static string DescribeReadingStatus(byte status) => status switch
+    {
+        1 => " (WARN_LOW)",
+        2 => " (WARN_HIGH)",
+        3 => " (ERR_LOW)",
+        4 => " (ERR_HIGH)",
+        _ => "",
+    };
+
+    public void ApplyReadings(IReadOnlyList<(CanGeigerProbeQuantity Quantity, double Value, string Unit, byte Status)> readings)
+    {
+        LastReading = readings.Count == 0 ? "—" : string.Join(", ", readings.Select(r => $"{r.Value:F3} {r.Unit}{DescribeReadingStatus(r.Status)}"));
+        LastUpdate = DateTimeOffset.Now;
+    }
+
+    [RelayCommand]
+    private async Task Read()
+    {
+        IsReading = true;
+        try { await onRead(); }
+        finally { IsReading = false; }
+    }
+}
+
+/// <summary>
+/// One calibrated channel on the Kalibracja tab (CAL_POINT, device.yaml's <c>calibration_channels</c>).
+/// <paramref name="scale"/> converts a CAL_POINT raw i32 (REF/X/SPREAD) to the quantity's physical unit —
+/// same scale as telemetry/READ_SENSOR for that quantity, since CAL_POINT's REF/X ride in "jednostkach
+/// wielkości" per CanBusCommon's <c>cal_point_request_layout</c>. <paramref name="c0Row"/>/<paramref
+/// name="c1Row"/> are the existing Parametry-tab rows for this channel's coefficients — reused rather than
+/// duplicated, so a WRITE_PARAM from either tab (manual edit or CAL_POINT's own write) shows up in both.
+/// </summary>
+public partial class CalPointChannelVm(string label, string unit, double scale, ParamEditRowVm c0Row, ParamEditRowVm c1Row,
+    Func<CalPointKind, int, Task> onMeasure) : ObservableObject
+{
+    public string Label { get; } = label;
+    public string Unit { get; } = unit;
+    public double Scale { get; } = scale;
+    public ParamEditRowVm C0Row { get; } = c0Row;
+    public ParamEditRowVm C1Row { get; } = c1Row;
+    /// <summary>Rozrzut okna powyżej tego progu (w jednostce wyświetlanej) pokazuje ostrzeżenie "punkt niestabilny" obok wyniku. Null = brak znanego progu dla tego toru — SPREAD jest wtedy pokazywany bez oceny.</summary>
+    public double? SpreadWarningThreshold { get; init; }
+    /// <summary>Kryterium weryfikacji: błąd mieści się, jeśli |błąd względny| ≤ VerifyRelPercent ALBO |błąd bezwzględny| ≤ VerifyAbsUnit. Null = brak znanego kryterium.</summary>
+    public double? VerifyRelPercent { get; init; }
+    public double? VerifyAbsUnit { get; init; }
+
+    public CalPointKind LastRequestedPoint { get; private set; }
+
+    [ObservableProperty] private double _liveValue;
+    [ObservableProperty] private bool _liveValueValid;
+    [ObservableProperty] private string _referenceAText = "";
+    [ObservableProperty] private string _referenceBText = "";
+    [ObservableProperty] private string _resultAText = "—";
+    [ObservableProperty] private string _resultBText = "—";
+    [ObservableProperty] private string _verifyReferenceText = "";
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnLiveValueChanged(double value) { OnPropertyChanged(nameof(LiveValueText)); OnPropertyChanged(nameof(VerifyText)); }
+    partial void OnLiveValueValidChanged(bool value) { OnPropertyChanged(nameof(LiveValueText)); OnPropertyChanged(nameof(VerifyText)); }
+    partial void OnVerifyReferenceTextChanged(string value) => OnPropertyChanged(nameof(VerifyText));
+
+    public string LiveValueText => LiveValueValid ? $"{LiveValue:F4} {Unit}" : "— (nie nadawany)";
+
+    public string VerifyText
+    {
+        get
+        {
+            if (!LiveValueValid || !double.TryParse(VerifyReferenceText, NumberStyles.Float, CultureInfo.InvariantCulture, out var reference))
+                return "";
+            var error = LiveValue - reference;
+            var relPct = reference != 0 ? Math.Abs(error / reference) * 100 : 0;
+            var withinCriteria = VerifyRelPercent is not { } rel || VerifyAbsUnit is not { } abs || Math.Abs(error) <= abs || relPct <= rel;
+            return $"błąd {error:+0.0000;-0.0000} {Unit} ({relPct:F2} %) — {(withinCriteria ? "OK" : "POZA KRYTERIUM")}";
+        }
+    }
+
+    [RelayCommand] private Task MeasureA() => Measure(CalPointKind.A, ReferenceAText);
+    [RelayCommand] private Task MeasureB() => Measure(CalPointKind.B, ReferenceBText);
+
+    private async Task Measure(CalPointKind point, string referenceText)
+    {
+        if (!double.TryParse(referenceText, NumberStyles.Float, CultureInfo.InvariantCulture, out var reference))
+        {
+            if (point == CalPointKind.A) ResultAText = "wpisz wskazanie wzorca"; else ResultBText = "wpisz wskazanie wzorca";
+            return;
+        }
+        LastRequestedPoint = point;
+        IsBusy = true;
+        if (point == CalPointKind.A) ResultAText = "pomiar w toku…"; else ResultBText = "pomiar w toku…";
+        try { await onMeasure(point, (int)Math.Round(reference / Scale)); }
+        finally { IsBusy = false; }
+    }
+
+    public void ApplyResult(CalPointKind point, StatusCode status, CalPointResult result)
+    {
+        var text = status switch
+        {
+            StatusCode.Ok => $"X = {result.X * Scale:F4} {Unit}" +
+                (result.Spread is { } s ? $", rozrzut {s * Scale:F4} {Unit}" +
+                    (SpreadWarningThreshold is { } thr && s * Scale > thr ? " — punkt niestabilny, powtórz" : "") : ""),
+            StatusCode.ErrReadonly => "ERR_READONLY — odblokuj CAL_LOCK",
+            StatusCode.ErrNotReady => "ERR_NOT_READY — okno pomiarowe niepełne albo punkt B bez A",
+            StatusCode.ErrOutOfRange => "ERR_OUT_OF_RANGE — punkty zbyt blisko siebie albo współczynnik poza zakresem; nic nie zapisano",
+            StatusCode.ErrBadParam => "ERR_BAD_PARAM",
+            _ => status.ToString(),
+        };
+        if (point == CalPointKind.A) ResultAText = text; else ResultBText = text;
+    }
 }
 
 /// <summary>One row of the Events log.</summary>

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -50,11 +51,16 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
         Client.ParamsListReceived += OnParamsList;
         Client.ChannelsListReceived += OnChannelsList;
         Client.SelfTestReceived += OnSelfTest;
+        Client.SensorsListReceived += OnSensorsList;
+        Client.SensorReadingsReceived += OnSensorReadings;
+        Client.CalPointReceived += OnCalPointResult;
         Client.Error += (_, msg) => AppendEventRow("ERROR", "-", msg);
 
         InitDashboard();
         InitStatusFlags();
         InitParams();
+        InitSensors();
+        InitCalibration();
 
         RootView = new CanGeigerProbeDeviceView { DataContext = this };
 
@@ -90,6 +96,8 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
     [ObservableProperty] private bool _canUseListChannels;
     [ObservableProperty] private bool _canUseStatusExt;
     [ObservableProperty] private bool _canUseSelfTest;
+    [ObservableProperty] private bool _canUseSensors;
+    [ObservableProperty] private bool _canUseCalPoint;
 
     public bool HasFirmwareCompatWarning => !string.IsNullOrEmpty(FirmwareCompatWarning);
     public bool ShowExtendedInfoNote => !HasExtendedInfo;
@@ -179,12 +187,16 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
             var statusExtWasUnavailable = !CanUseStatusExt;
             CanUseStatusExt = info.Supports(DeviceCapability.StatusExt);
             CanUseSelfTest = info.Supports(DeviceCapability.SelfTest);
+            var sensorsWereUnavailable = !CanUseSensors;
+            CanUseSensors = info.Supports(DeviceCapability.Sensors);
+            CanUseCalPoint = info.Supports(DeviceCapability.CalPoint);
 
             // Odpytanie od razu, gdy zdolność dopiero co się pojawiła (pierwszy GET_INFO po wgraniu nowego
             // obrazu) — operator nie musi wiedzieć, że ma kliknąć "Odśwież", żeby zobaczyć nowy widok.
             if (listParamsWereUnavailable && CanUseListParams) _ = Client.ListParamsAsync();
             if (listChannelsWereUnavailable && CanUseListChannels) _ = Client.ListChannelsAsync();
             if (statusExtWasUnavailable && CanUseStatusExt) _ = Client.GetStatusExtAsync();
+            if (sensorsWereUnavailable && CanUseSensors) _ = Client.ListSensorsAsync();
             if (paramsWereUnavailable && CanUseParams) _ = ReadAllParamsAsync();
         }
 
@@ -235,6 +247,17 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
         {
             tile.Value = t.Value * info.Scale;
             tile.LastUpdate = DateTimeOffset.Now;
+        }
+
+        if (Enum.IsDefined(typeof(CanGeigerProbeQuantity), t.Channel) && _calByQuantity.TryGetValue((CanGeigerProbeQuantity)t.Channel, out var calRow))
+        {
+            calRow.LiveValueValid = t.Valid;
+            if (t.Valid) calRow.LiveValue = t.Value * info.Scale;
+        }
+        if (channel == CanGeigerProbeChannel.Vdda)
+        {
+            VddaLiveValid = t.Valid;
+            if (t.Valid) VddaLiveValue = t.Value * info.Scale;
         }
     }
 
@@ -359,6 +382,159 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
         CanGeigerProbeHvState.Fault => "FAULT",
         _ => s.ToString(),
     };
+
+    #endregion
+
+    #region Czujniki (SENSORS, LIST_SENSORS, READ_SENSOR)
+
+    public ObservableCollection<SensorRowVm> SensorRows { get; } = [];
+    private readonly Dictionary<CanGeigerProbeSensor, SensorRowVm> _sensorByKind = [];
+
+    private void InitSensors()
+    {
+        foreach (var sensor in Enum.GetValues<CanGeigerProbeSensor>())
+        {
+            var row = new SensorRowVm(CanGeigerProbeTables.SensorNames[sensor], sensor, () => Client.ReadSensorAsync(sensor));
+            _sensorByKind[sensor] = row;
+            SensorRows.Add(row);
+        }
+    }
+
+    [RelayCommand] private Task RefreshSensors() => Client.ListSensorsAsync();
+
+    // sensor_status_codes (common.yaml): PRESENT=0, ABSENT=1, FAULT=2, DISABLED=3.
+    private static string DescribeSensorStatus(byte status) => status switch
+    {
+        0 => "obecny",
+        1 => "nieobecny",
+        2 => "awaria",
+        3 => "wyłączony",
+        _ => $"0x{status:X2}",
+    };
+
+    private void OnSensorsList(object? sender, IReadOnlyDictionary<byte, byte> map)
+    {
+        foreach (var (sensor, row) in _sensorByKind)
+            if (map.TryGetValue((byte)sensor, out var status))
+                row.Status = DescribeSensorStatus(status);
+    }
+
+    private void OnSensorReadings(object? sender, (CanGeigerProbeSensor Sensor, IReadOnlyList<CanGeigerProbeSensorReading> Readings) e)
+    {
+        if (_sensorByKind.TryGetValue(e.Sensor, out var row))
+            row.ApplyReadings(e.Readings.Select(r => (r.Quantity, r.Value, r.Unit, r.Status)).ToList());
+    }
+
+    #endregion
+
+    #region Kalibracja (CAL_POINT, CAL_DATE)
+
+    public ObservableCollection<CalPointChannelVm> CalibrationChannels { get; } = [];
+    private readonly Dictionary<CanGeigerProbeQuantity, CalPointChannelVm> _calByQuantity = [];
+    private ParamEditRowVm? _calDateRow;
+
+    [ObservableProperty] private double _vddaLiveValue;
+    [ObservableProperty] private bool _vddaLiveValid;
+    [ObservableProperty] private string _vddaVerifyReferenceText = "";
+
+    partial void OnVddaLiveValueChanged(double value) => OnPropertyChanged(nameof(VddaVerifyText));
+    partial void OnVddaLiveValidChanged(bool value) => OnPropertyChanged(nameof(VddaVerifyText));
+    partial void OnVddaVerifyReferenceTextChanged(string value) => OnPropertyChanged(nameof(VddaVerifyText));
+
+    /// <summary>Sprawdzenie krzyżowe VDDA wobec multimetru — bez CAL_POINT, bo VDDA nie jest torem z calibration_channels; kryterium ±1 % z ticketu (ADR 0004/0006 sąsiednich węzłów).</summary>
+    public string VddaVerifyText
+    {
+        get
+        {
+            if (!VddaLiveValid || !double.TryParse(VddaVerifyReferenceText, NumberStyles.Float, CultureInfo.InvariantCulture, out var reference) || reference == 0)
+                return "";
+            var relPct = Math.Abs((VddaLiveValue - reference) / reference) * 100;
+            return $"błąd {relPct:F2} % — {(relPct <= 1.0 ? "OK" : "POZA KRYTERIUM ±1 %")}";
+        }
+    }
+
+    private void InitCalibration()
+    {
+        _calDateRow = _paramById.GetValueOrDefault((byte)0x0D);
+        foreach (var (quantity, (c0Id, c1Id)) in CanGeigerProbeTables.CalibrationChannels)
+        {
+            if (!_paramById.TryGetValue(c0Id, out var c0Row) || !_paramById.TryGetValue(c1Id, out var c1Row)) continue;
+            var info = CanGeigerProbeTables.Quantities[quantity];
+            var (relPct, absUnit) = quantity switch
+            {
+                CanGeigerProbeQuantity.SupplyVoltage => (0.5, 0.02),
+                CanGeigerProbeQuantity.SupplyCurrent => (2.0, 0.00002),
+                CanGeigerProbeQuantity.TubeHv => (1.0, 0.0),
+                _ => (0.0, 0.0),
+            };
+            var spreadThreshold = quantity switch
+            {
+                CanGeigerProbeQuantity.SupplyVoltage => 0.02,
+                CanGeigerProbeQuantity.SupplyCurrent => 0.0002,
+                _ => (double?)null,
+            };
+            var row = new CalPointChannelVm(info.Label, info.Unit, info.Scale, c0Row, c1Row,
+                (point, refRaw) => Client.CalPointAsync(quantity, point, refRaw))
+            {
+                SpreadWarningThreshold = spreadThreshold,
+                VerifyRelPercent = relPct > 0 ? relPct : null,
+                VerifyAbsUnit = absUnit > 0 ? absUnit : null,
+            };
+            _calByQuantity[quantity] = row;
+            CalibrationChannels.Add(row);
+        }
+    }
+
+    private void OnCalPointResult(object? sender, (CanGeigerProbeQuantity Quantity, StatusCode Status, CalPointResult Result) e)
+    {
+        if (!_calByQuantity.TryGetValue(e.Quantity, out var row)) return;
+        row.ApplyResult(row.LastRequestedPoint, e.Status, e.Result);
+        if (e.Status == StatusCode.Ok && row.LastRequestedPoint == CalPointKind.B)
+        {
+            _ = Client.ReadParamAsync(row.C0Row.Descriptor.Id);
+            _ = Client.ReadParamAsync(row.C1Row.Descriptor.Id);
+            if (_calDateRow is not null) _ = Client.ReadParamAsync(_calDateRow.Descriptor.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task UnlockCalLock()
+    {
+        if (!_paramById.TryGetValue(0x09, out var calLock)) return;
+        if (MessageBox.Show("Odblokować zapis parametrów kalibracyjnych (CAL_LOCK = 0)?", "CAL_LOCK",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        calLock.Value = 0;
+        await WriteParamAsync(calLock.Descriptor, 0);
+    }
+
+    [RelayCommand]
+    private async Task LockAndSaveCalibration()
+    {
+        if (!_paramById.TryGetValue(0x09, out var calLock)) return;
+        // Kolejność z ticketu: najpierw SAVE_CONFIG utrwala współczynniki, które CAL_POINT wpisał do
+        // żywej konfiguracji; dopiero potem blokada i drugi SAVE_CONFIG utrwala samą blokadę.
+        await Client.SaveConfigAsync();
+        calLock.Value = 1;
+        await WriteParamAsync(calLock.Descriptor, 1);
+        await Client.SaveConfigAsync();
+    }
+
+    [RelayCommand]
+    private void CopyCalibrationProtocol(CalPointChannelVm? row)
+    {
+        if (row is null) return;
+        var text =
+            $"# Protokół kalibracji — {InstanceName} ({row.Label})\n" +
+            $"Data: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}\n" +
+            $"Węzeł: fw {FwVersionText}, build {BuildRevisionText}, UID {UidText}\n\n" +
+            $"Punkt A — wzorzec: {row.ReferenceAText} {row.Unit} — wynik: {row.ResultAText}\n" +
+            $"Punkt B — wzorzec: {row.ReferenceBText} {row.Unit} — wynik: {row.ResultBText}\n\n" +
+            $"Współczynniki: {row.C0Row.Name} = {row.C0Row.NumericText} {row.C0Row.Unit}, " +
+            $"{row.C1Row.Name} = {row.C1Row.NumericText} {row.C1Row.Unit}\n" +
+            $"CAL_DATE: {(_calDateRow is not null ? _calDateRow.NumericText : "—")}\n\n" +
+            $"Weryfikacja — wzorzec: {row.VerifyReferenceText} {row.Unit} — {row.VerifyText}\n";
+        Clipboard.SetText(text);
+    }
 
     #endregion
 

@@ -52,6 +52,9 @@ public sealed record CanGeigerProbeHvStatus(CanGeigerProbeHvState State, byte La
         d[1], BitConverter.ToUInt16(d, 2) * 0.1, BitConverter.ToUInt16(d, 4), BitConverter.ToUInt16(d, 6) * 0.01);
 }
 
+/// <summary>One quantity reading from READ_SENSOR — record_layouts.sensor_reading (6 B: QTY, VALUE, READING_STATUS).</summary>
+public sealed record CanGeigerProbeSensorReading(CanGeigerProbeQuantity Quantity, double Value, string Unit, byte Status);
+
 /// <summary>
 /// Typed request/response layer for one CanGeigerProbe instance, built on the shared envelope codec —
 /// identical structure to MpswpDeviceClient/CanGnssNodeDeviceClient. Scope: what the E1 image actually
@@ -81,6 +84,11 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
     public event EventHandler<IReadOnlyDictionary<byte, bool>>? ChannelsListReceived;
     /// <summary>SELF_TEST response — POST_MASK-shaped result byte, 0 = everything passed.</summary>
     public event EventHandler<byte>? SelfTestReceived;
+    /// <summary>LIST_SENSORS — record_layouts.sensor_entry (SENSOR, STATUS), keyed by sensor id.</summary>
+    public event EventHandler<IReadOnlyDictionary<byte, byte>>? SensorsListReceived;
+    public event EventHandler<(CanGeigerProbeSensor Sensor, IReadOnlyList<CanGeigerProbeSensorReading> Readings)>? SensorReadingsReceived;
+    /// <summary>CAL_POINT response (RESPONSE, nie STREAM) — ARG niesie wielkość, więc dociera tu razem ze statusem (ERR_READONLY/ERR_NOT_READY/ERR_OUT_OF_RANGE/ERR_BAD_PARAM czytelne bez parsowania Data).</summary>
+    public event EventHandler<(CanGeigerProbeQuantity Quantity, StatusCode Status, CalPointResult Result)>? CalPointReceived;
     public event EventHandler<string>? Error;
 
     public CanGeigerProbeDeviceClient(CanBusService bus, byte nodeId)
@@ -142,6 +150,11 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
         {
             SelfTestReceived?.Invoke(this, r.Data[0]);
         }
+        else if (r.Opcode == (byte)CanGeigerProbeReqOp.CalPoint && Enum.IsDefined(typeof(CanGeigerProbeQuantity), r.Arg))
+        {
+            var result = r.Status == StatusCode.Ok ? CalPointResult.Parse(r.Data) : default;
+            CalPointReceived?.Invoke(this, ((CanGeigerProbeQuantity)r.Arg, r.Status, result));
+        }
         ResponseReceived?.Invoke(this, r);
     }
 
@@ -186,6 +199,29 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
                 map[data[i]] = (data[i + 1] & 0x01) != 0;
             ChannelsListReceived?.Invoke(this, map);
         }
+        else if (seg.Obj == (byte)CanGeigerProbeReqOp.ListSensors)
+        {
+            // record_layouts.sensor_entry: SENSOR u8, STATUS u8 (sensor_status_codes) — 2 B/rekord.
+            var map = new Dictionary<byte, byte>();
+            for (var i = 0; i + 2 <= data.Length; i += 2)
+                map[data[i]] = data[i + 1];
+            SensorsListReceived?.Invoke(this, map);
+        }
+        else if (seg.Obj == (byte)CanGeigerProbeReqOp.ReadSensor)
+        {
+            // record_layouts.sensor_reading: QTY u8, VALUE i32 LE, READING_STATUS u8 — 6 B/rekord.
+            var readings = new List<CanGeigerProbeSensorReading>();
+            for (var i = 0; i + 6 <= data.Length; i += 6)
+            {
+                var qtyByte = data[i];
+                var raw = BitConverter.ToInt32(data, i + 1);
+                var status = data[i + 5];
+                if (Enum.IsDefined(typeof(CanGeigerProbeQuantity), qtyByte) && CanGeigerProbeTables.Quantities.TryGetValue((CanGeigerProbeQuantity)qtyByte, out var qi))
+                    readings.Add(new CanGeigerProbeSensorReading((CanGeigerProbeQuantity)qtyByte, raw * qi.Scale, qi.Unit, status));
+            }
+            if (Enum.IsDefined(typeof(CanGeigerProbeSensor), seg.Arg))
+                SensorReadingsReceived?.Invoke(this, ((CanGeigerProbeSensor)seg.Arg, readings));
+        }
     }
 
     private static CanGeigerProbeRtcTime ParseTime(byte[] d) => new(d[0], d[1], d[2], d[3], d[4], 2000 + d[5], d[6]);
@@ -223,6 +259,10 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
     public Task ListChannelsAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ListChannels, ct: ct);
     public Task GetStatusExtAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.GetStatusExt, ct: ct);
     public Task SelfTestAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.SelfTest, ct: ct);
+    public Task ListSensorsAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ListSensors, ct: ct);
+    public Task ReadSensorAsync(CanGeigerProbeSensor sensor, CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ReadSensor, (byte)sensor, ct: ct);
+    public Task CalPointAsync(CanGeigerProbeQuantity quantity, CalPointKind point, int reference, CancellationToken ct = default) =>
+        Send(CanGeigerProbeReqOp.CalPoint, (byte)quantity, CalPointCodec.BuildRequest(point, reference), ct);
 
     public void Dispose()
     {

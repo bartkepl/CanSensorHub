@@ -34,6 +34,9 @@ public static class CanGeigerProbeParams
             Control = ParamControlKind.Checkbox },
         new() { Id = 0x0A, Name = "HEARTBEAT_PERIOD", Type = ParamValueType.U16, Min = 1000, Max = 60000, Default = 10000, Unit = "ms", Group = "System",
             Description = "Okres zdarzenia HEARTBEAT. Host uznaje węzeł za utracony po braku zdarzenia przez trzy okresy.", Control = ParamControlKind.Numeric },
+        new() { Id = 0x0D, Name = "CAL_DATE", Type = ParamValueType.U32, Min = 0, Max = uint.MaxValue, Default = 0, Unit = "s (UNIX)", Group = "Kalibracja",
+            Description = "Znacznik czasu ostatniej kalibracji torów — normalnie wpisuje go komenda CAL_POINT (od punktu B); edytowalny przy CAL_LOCK=0 tylko przy ręcznym odtwarzaniu współczynników z zapisanego protokołu.",
+            Control = ParamControlKind.Numeric, DisplayAsUnixDate = true, Calibration = true },
 
         // --- tuba i generator HV ---
         new() { Id = 0x10, Name = "TUBE_TYPE", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 0, Group = "Tuba i HV",
