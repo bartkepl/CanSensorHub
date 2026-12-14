@@ -73,6 +73,8 @@ public partial class ParamEditRowVm(ParamDescriptor descriptor, Func<ParamDescri
     private bool IsFloatType => Descriptor.Type == ParamValueType.F32;
     /// <summary>u32-seconds-since-epoch params (CAL_DATE) also show a formatted local date/time next to the raw numeric edit box — editing stays on the raw seconds (that's what WRITE_PARAM actually carries).</summary>
     public bool IsUnixDate => Descriptor.DisplayAsUnixDate;
+    /// <summary>GNSS_CONSTELLATIONS (device.yaml): editing as a raw bitmask hex/decimal number invites invalid combinations — five checkboxes with host-side BDS exclusivity are clearer (zgłoszenie 2026-12-14-CanGnssNode-diagnostyka-gnss.md §6).</summary>
+    public bool IsConstellationMask => Descriptor.Name == "GNSS_CONSTELLATIONS";
 
     [ObservableProperty] private double _value = descriptor.Default;
     [ObservableProperty] private bool _hasPendingRead;
@@ -87,6 +89,29 @@ public partial class ParamEditRowVm(ParamDescriptor descriptor, Func<ParamDescri
         OnPropertyChanged(nameof(NumericText));
         OnPropertyChanged(nameof(HexText));
         OnPropertyChanged(nameof(DateText));
+        OnPropertyChanged(nameof(ConstGps));
+        OnPropertyChanged(nameof(ConstGlonass));
+        OnPropertyChanged(nameof(ConstGalileo));
+        OnPropertyChanged(nameof(ConstBds));
+        OnPropertyChanged(nameof(ConstQzss));
+    }
+
+    // GNSS_CONSTELLATIONS bits (device.yaml): bit0 GPS, bit1 GLONASS, bit2 Galileo, bit3 BDS, bit4 QZSS.
+    private const int ConstBitGps = 0x01, ConstBitGlonass = 0x02, ConstBitGalileo = 0x04, ConstBitBds = 0x08, ConstBitQzss = 0x10;
+
+    public bool ConstGps { get => HasConstBit(ConstBitGps); set => SetConstBit(ConstBitGps, value); }
+    public bool ConstGlonass { get => HasConstBit(ConstBitGlonass); set => SetConstBit(ConstBitGlonass, value, value ? ConstBitBds : 0); }
+    public bool ConstGalileo { get => HasConstBit(ConstBitGalileo); set => SetConstBit(ConstBitGalileo, value, value ? ConstBitBds : 0); }
+    /// <summary>BDS wyklucza GLONASS i Galileo (device.yaml) — zaznaczenie BDS czyści oba pozostałe od razu, zamiast czekać na ERR_OUT_OF_RANGE z węzła.</summary>
+    public bool ConstBds { get => HasConstBit(ConstBitBds); set => SetConstBit(ConstBitBds, value, value ? ConstBitGlonass | ConstBitGalileo : 0); }
+    public bool ConstQzss { get => HasConstBit(ConstBitQzss); set => SetConstBit(ConstBitQzss, value); }
+
+    private bool HasConstBit(int bit) => (((int)Math.Round(Value)) & bit) != 0;
+
+    private void SetConstBit(int bit, bool set, int clearMask = 0)
+    {
+        var mask = (int)Math.Round(Value);
+        Value = set ? (mask | bit) & ~clearMask : mask & ~bit;
     }
 
     /// <summary>Only meaningful when <see cref="IsUnixDate"/> — Value is treated as whole UNIX seconds.</summary>

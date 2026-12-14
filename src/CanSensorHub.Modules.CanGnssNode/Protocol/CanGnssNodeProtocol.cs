@@ -21,7 +21,12 @@ namespace CanSensorHub.Modules.CanGnssNode.Protocol;
 /// własnym 0x38, jak zakładał pierwotny szkic obu zgłoszeń przed przyjęciem rewizji 2.2). TIME_SOURCE
 /// (bit 20) jest już zgłaszane przez obraz tego portu, ale obsługa hosta-jako-źródła-czasu (SET_TIME_SYNC
 /// ARG=0xFE) zostaje poza zakresem — patrz osobne, wciąż otwarte zgłoszenie o Hubie jako źródle czasu.
-/// IMU/zdarzenia własne 0x80-0x85 dochodzą dopiero w E4 — poza zakresem.
+/// IMU/zdarzenia własne 0x80-0x85 dochodzą dopiero w E4 — poza zakresem. Build 5 (zgłoszenie
+/// 2026-12-14-CanGnssNode-diagnostyka-gnss.md, commit 0f620f3) dodaje diagnostykę i konfigurację
+/// odbiornika Quectel L76-L: GET_GNSS_DIAG/GET_SATS/GET_GNSS_INFO (0x86-0x88, device-specific, bez
+/// nowego bitu CAPABILITIES — CAPABILITIES pozostaje 0x004237FF) i parametry GNSS_* 0x12/0x13/0x15/0x16/
+/// 0x1A-0x1F. Zakładka "Diagnostyka GNSS" (wykres nieba, wykres C/N0, panele wskaźników) czeka na wybór
+/// makiety GUI — tu wdrożona jest wyłącznie warstwa protokołu i surowy podgląd tekstowy w zakładce GNSS.
 /// </summary>
 public static class CanGnssNodeNodes
 {
@@ -40,10 +45,13 @@ public static class CanGnssNodeNodes
 public static class CanGnssNodeInfo
 {
     public const byte FwVersionMajor = 0;
-    public const byte FwVersionMinor = 2;
+    public const byte FwVersionMinor = 3;
     public const byte HwVersionMajor = 1;
     public const byte HwVersionMinor = 0;
-    public const ushort BuildRevision = 4;
+    public const ushort BuildRevision = 5;
+
+    /// <summary>Najniższy build, który zgłasza GET_GNSS_DIAG/GET_SATS/GET_GNSS_INFO (0x86-0x88) — brak osobnego bitu CAPABILITIES dla tej funkcji (zgłoszenie 2026-12-14-CanGnssNode-diagnostyka-gnss.md), więc bramkowanie idzie po BuildRevision z GET_INFO zamiast po Supports(...).</summary>
+    public const ushort GnssDiagMinBuild = 5;
 
     /// <summary>Wersja układu 29-bitowego identyfikatora.</summary>
     public const byte ProtocolVersion = 1;
@@ -149,6 +157,12 @@ public enum CanGnssNodeReqOp : byte
     GetGnssTime = 0x81,
     GetSky = 0x82,
     GnssRestart = 0x83,
+    /// <summary>Od build 5 (ADR 0008 węzła) — diagnostyka odbiornika, 48 B. Opcode 0x85 pozostaje wolny (dawny CAL_POINT build 3).</summary>
+    GetGnssDiag = 0x86,
+    /// <summary>Od build 5 — satelity z GSV, rekordy 6 B. Bez stanu nieba: ERR_NOT_READY.</summary>
+    GetSats = 0x87,
+    /// <summary>Od build 5 — łącze i konfiguracja odbiornika, 40 B.</summary>
+    GetGnssInfo = 0x88,
 }
 
 /// <summary>Zdarzenia dekodowane do obrazu E2 — podzbiór warstwy uniwersalnej, który ten obraz faktycznie nadaje. Zdarzenia własne 0x80-0x85 (fix/sytuacja/wstrząs/spadek/przechył) dochodzą z E4-E5.</summary>
@@ -240,8 +254,49 @@ public enum CanGnssNodeGnssRestartKind : byte
     FullCold = 4,
 }
 
+/// <summary>GET_SATS's SYS field bits 0-3 (device.yaml's device_opcodes.GET_SATS).</summary>
+public enum CanGnssNodeGnssSystem : byte
+{
+    Unknown = 0,
+    Gps = 1,
+    Glonass = 2,
+    Galileo = 3,
+    Bds = 4,
+    Qzss = 5,
+    Sbas = 6,
+}
+
 public static class CanGnssNodeTables
 {
+    public static readonly IReadOnlyDictionary<int, string> GnssBaudNames = new Dictionary<int, string>
+    {
+        [0] = "9600", [1] = "19200", [2] = "38400", [3] = "57600", [4] = "115200",
+    };
+
+    public static readonly IReadOnlyDictionary<CanGnssNodeGnssSystem, string> GnssSystemLetters = new Dictionary<CanGnssNodeGnssSystem, string>
+    {
+        [CanGnssNodeGnssSystem.Gps] = "G", [CanGnssNodeGnssSystem.Glonass] = "R", [CanGnssNodeGnssSystem.Galileo] = "E",
+        [CanGnssNodeGnssSystem.Bds] = "C", [CanGnssNodeGnssSystem.Qzss] = "J", [CanGnssNodeGnssSystem.Sbas] = "S",
+        [CanGnssNodeGnssSystem.Unknown] = "?",
+    };
+
+    public static readonly IReadOnlyDictionary<CanGnssNodeGnssSystem, string> GnssSystemNames = new Dictionary<CanGnssNodeGnssSystem, string>
+    {
+        [CanGnssNodeGnssSystem.Gps] = "GPS", [CanGnssNodeGnssSystem.Glonass] = "GLONASS", [CanGnssNodeGnssSystem.Galileo] = "Galileo",
+        [CanGnssNodeGnssSystem.Bds] = "BDS", [CanGnssNodeGnssSystem.Qzss] = "QZSS", [CanGnssNodeGnssSystem.Sbas] = "SBAS",
+        [CanGnssNodeGnssSystem.Unknown] = "nieznany",
+    };
+
+    /// <summary>GET_GNSS_INFO's CFG_OK/CFG_UNSUPPORTED/CFG_FAILED bit layout (device.yaml's device_opcodes.GET_GNSS_INFO).</summary>
+    public static readonly IReadOnlyList<(int Bit, string Label)> GnssCfgBits =
+    [
+        (0, "PMTK251 — prędkość"), (1, "PMTK314 — zdania"), (2, "PMTK353 — konstelacje"), (3, "PMTK352 — QZSS"),
+        (4, "PMTK313 — SBAS"), (5, "PMTK886 — tryb nawigacji"), (6, "PMTK286 — AIC"), (7, "PMTK386 — próg statyczny"),
+        (8, "PMTK285 — PPS"), (9, "PMTK311 — maska elewacji"), (10, "PQJAM — wykrywanie zakłóceń"),
+        (11, "PMTK869 — zapytanie EASY"), (12, "PMTK605 — zapytanie wersji"),
+    ];
+
+
     public static readonly IReadOnlyDictionary<CanGnssNodeChannel, ChannelInfo> Channels = new Dictionary<CanGnssNodeChannel, ChannelInfo>
     {
         [CanGnssNodeChannel.McuTemp] = new("Temp. MCU", "°C", 0.01, "Temperatura złącza MCU"),

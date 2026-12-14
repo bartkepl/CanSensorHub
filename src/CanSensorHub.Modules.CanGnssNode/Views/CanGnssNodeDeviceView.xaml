@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:CanSensorHub.Modules.CanGnssNode.ViewModels"
+             xmlns:scm="clr-namespace:System.ComponentModel;assembly=WindowsBase"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d"
@@ -43,9 +44,139 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Diagnostyka GNSS (Kokpit) — kolor wg progu C/N0 (zgłoszenie 2026-12-14-CanGnssNode-diagnostyka-gnss.md §5) -->
+        <CollectionViewSource x:Key="SatsByCn0" Source="{Binding GnssSatelliteRows}">
+            <CollectionViewSource.SortDescriptions>
+                <scm:SortDescription PropertyName="Cn0" Direction="Descending" />
+            </CollectionViewSource.SortDescriptions>
+        </CollectionViewSource>
+
+        <Style x:Key="Cn0Fill" TargetType="Shape">
+            <Setter Property="Fill" Value="{DynamicResource Brush.Border}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Danger">
+                    <Setter Property="Fill" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Warning">
+                    <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Success">
+                    <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SatMarker" TargetType="Ellipse" BasedOn="{StaticResource Cn0Fill}">
+            <Setter Property="Stroke" Value="{DynamicResource Brush.Bg}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Used}" Value="True">
+                    <Setter Property="Stroke" Value="{DynamicResource Brush.Fg}" />
+                    <Setter Property="StrokeThickness" Value="2" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="DimWhenUnused" TargetType="FrameworkElement">
+            <Setter Property="Opacity" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Used}" Value="False">
+                    <Setter Property="Opacity" Value="0.55" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Cn0Text" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Muted">
+                    <Setter Property="Opacity" Value="0.5" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Danger">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Warning">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Success">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Cn0BarFill" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.Border}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Danger">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Warning">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding ColorBucket}" Value="Success">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="KpiTileBorder" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.Panel}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="BorderThickness" Value="3,1,1,1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Level}" Value="Good">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Warn">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Bad">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CfgChip" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.Panel}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+        <Style x:Key="CfgChipText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Level}" Value="Good">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Bad">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Neutral">
+                    <Setter Property="Opacity" Value="0.7" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="DiagBanner" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.Panel}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="BorderThickness" Value="1,1,1,4" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="14,10" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DiagBannerLevel}" Value="Good">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DiagBannerLevel}" Value="Warn">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DiagBannerLevel}" Value="Bad">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
-    <TabControl Margin="4" Background="Transparent">
+    <TabControl x:Name="RootTabs" Margin="4" Background="Transparent">
         <!-- ===================== Pulpit ===================== -->
         <TabItem Header="Pulpit">
             <DockPanel Margin="8">
@@ -153,7 +284,198 @@
                         <TextBlock Text="Cold/Full cold gubią efemerydy — TTFF rośnie do minut." Opacity="0.7" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </GroupBox>
+
+                <TextBlock Text="Od build 5: diagnostyka i konfiguracja odbiornika Quectel L76-L. Podgląd tekstowy — docelowa zakładka z wykresem nieba i wykresem C/N0 czeka na wybór makiety GUI."
+                           Opacity="0.7" TextWrapping="Wrap" Margin="0,8,0,8" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}" />
+                <GroupBox Header="GET_GNSS_DIAG — diagnostyka odbiornika" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <Button Content="Odczytaj (GET_GNSS_DIAG)" Command="{Binding GetGnssDiagCommand}" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding GnssDiagText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="GET_SATS — satelity z GSV" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <Button Content="Odczytaj (GET_SATS)" Command="{Binding GetSatsCommand}" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding SatsText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="GET_GNSS_INFO — łącze i konfiguracja odbiornika" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <Button Content="Odczytaj (GET_GNSS_INFO)" Command="{Binding GetGnssInfoCommand}" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding GnssInfoText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
+                    </StackPanel>
+                </GroupBox>
             </StackPanel>
+        </TabItem>
+
+        <!-- ===================== Diagnostyka GNSS (Kokpit) ===================== -->
+        <TabItem x:Name="DiagGnssTab" Header="Diagnostyka GNSS" Visibility="{Binding CanUseGnssDiag, Converter={StaticResource BoolToVis}}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="8">
+                    <Border Style="{StaticResource DiagBanner}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding DiagBannerTitle}" FontSize="18" FontWeight="Bold" />
+                            <TextBlock Text="{Binding DiagBannerSub}" Opacity="0.7" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="220" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <GroupBox Header="Wykres nieba">
+                                <StackPanel>
+                                    <Canvas Width="280" Height="280" HorizontalAlignment="Left">
+                                        <!-- okręgi elewacji 0/30/60° (statyczne — geometria stała, patrz SkyPlotGeometry) -->
+                                        <Ellipse Canvas.Left="24" Canvas.Top="24" Width="232" Height="232" Stroke="{DynamicResource Brush.Border}" StrokeThickness="1" Fill="Transparent" />
+                                        <Ellipse Canvas.Left="62.67" Canvas.Top="62.67" Width="154.67" Height="154.67" Stroke="{DynamicResource Brush.Border}" StrokeThickness="1" Fill="Transparent" />
+                                        <Ellipse Canvas.Left="101.33" Canvas.Top="101.33" Width="77.33" Height="77.33" Stroke="{DynamicResource Brush.Border}" StrokeThickness="1" Fill="Transparent" />
+                                        <TextBlock Canvas.Left="144" Canvas.Top="26" Text="0°" FontSize="9" Opacity="0.6" />
+                                        <TextBlock Canvas.Left="144" Canvas.Top="64.67" Text="30°" FontSize="9" Opacity="0.6" />
+                                        <TextBlock Canvas.Left="144" Canvas.Top="103.33" Text="60°" FontSize="9" Opacity="0.6" />
+                                        <Ellipse Canvas.Left="137" Canvas.Top="137" Width="6" Height="6" Fill="{DynamicResource Brush.Fg}" Opacity="0.6" />
+
+                                        <!-- maska elewacji (GNSS_ELEV_MASK, dynamiczna) -->
+                                        <Ellipse Width="{Binding ElevMaskDiameter}" Height="{Binding ElevMaskDiameter}"
+                                                 Canvas.Left="{Binding ElevMaskOffset}" Canvas.Top="{Binding ElevMaskOffset}"
+                                                 Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1" StrokeDashArray="3,3" Fill="Transparent" Opacity="0.55" />
+
+                                        <!-- krzyż N/E, etykiety -->
+                                        <Line X1="140" Y1="4" X2="140" Y2="276" Stroke="{DynamicResource Brush.Border}" />
+                                        <Line X1="4" Y1="140" X2="276" Y2="140" Stroke="{DynamicResource Brush.Border}" />
+                                        <TextBlock Canvas.Left="135" Canvas.Top="2" Text="N" FontWeight="Bold" />
+                                        <TextBlock Canvas.Left="262" Canvas.Top="132" Text="E" FontWeight="Bold" />
+
+                                        <!-- satelity: tylko te z ELEV/AZ znanym (IsOnPlot) -->
+                                        <ItemsControl ItemsSource="{Binding GnssSatelliteRows}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><Canvas /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Style="{StaticResource DimWhenUnused}" Width="16" Height="16" Margin="-8,-8,0,0"
+                                                          Visibility="{Binding IsOnPlot, Converter={StaticResource BoolToVis}}"
+                                                          Canvas.Left="{Binding PlotX}" Canvas.Top="{Binding PlotY}"
+                                                          ToolTip="{Binding Label}">
+                                                        <Ellipse Style="{StaticResource SatMarker}" />
+                                                        <TextBlock Text="{Binding SystemBadge}" FontWeight="Bold" FontSize="9"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Bg}" />
+                                                        <TextBlock Text="{Binding Prn}" FontSize="9" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                                                   Margin="0,-13,0,0" Foreground="{DynamicResource Brush.Fg}" Opacity="0.8" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Canvas>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Opacity="0.7" FontSize="11" Margin="0,0,16,0">
+                                            <Run Text="⬤" Foreground="{DynamicResource Brush.Success}" /><Run Text=" ≥45 dB-Hz   " />
+                                            <Run Text="⬤" Foreground="{DynamicResource Brush.Warning}" /><Run Text=" 25–35   " />
+                                            <Run Text="⬤" Foreground="{DynamicResource Brush.Danger}" /><Run Text=" &lt;25 dB-Hz" />
+                                        </TextBlock>
+                                        <TextBlock Text="Obwódka = UŻYTY. Linia przerywana = maska elewacji (GNSS_ELEV_MASK)." Opacity="0.6" FontSize="11" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="C/N0 satelitów" Margin="0,10,0,0">
+                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding Source={StaticResource SatsByCn0}}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Width="38" Margin="2,0" Style="{StaticResource DimWhenUnused}">
+                                                    <TextBlock Text="{Binding Cn0}" FontSize="10" HorizontalAlignment="Center" Style="{StaticResource Cn0Text}" />
+                                                    <Border Height="120" VerticalAlignment="Bottom">
+                                                        <Border VerticalAlignment="Bottom" Height="{Binding BarHeight}" Width="22" HorizontalAlignment="Center"
+                                                                CornerRadius="2,2,0,0" Style="{StaticResource Cn0BarFill}" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Label}" FontSize="10" HorizontalAlignment="Center" Opacity="0.7" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </GroupBox>
+                        </StackPanel>
+
+                        <ItemsControl Grid.Column="2" ItemsSource="{Binding GnssKpiTiles}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource KpiTileBorder}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Label}" FontSize="11" Opacity="0.7" />
+                                            <TextBlock Text="{Binding Value}" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+
+                    <Expander Header="{Binding GnssSatelliteRows.Count, StringFormat='Tabela satelitów ({0}) ▾'}" Margin="0,16,0,0">
+                        <DataGrid ItemsSource="{Binding GnssSatelliteRows}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,8,0,0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="System" Binding="{Binding SystemDisplay}" SortMemberPath="SystemName" Width="140" />
+                                <DataGridTextColumn Header="PRN" Binding="{Binding Prn}" Width="50" />
+                                <DataGridTextColumn Header="Elewacja" Binding="{Binding ElevText}" SortMemberPath="ElevRaw" Width="80" />
+                                <DataGridTextColumn Header="Azymut" Binding="{Binding AzText}" SortMemberPath="AzRaw" Width="80" />
+                                <DataGridTextColumn Header="C/N0" Binding="{Binding Cn0, StringFormat='{}{0} dB-Hz'}" SortMemberPath="Cn0" Width="100">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Cn0Text}" />
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTemplateColumn Header="Użyty" SortMemberPath="Used" Width="80">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="UŻYTY" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource Brush.Success}"
+                                                       Visibility="{Binding Used, Converter={StaticResource BoolToVis}}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Expander>
+
+                    <Expander Header="Panel łącza i konfiguracji (GET_GNSS_INFO) ▾" Margin="0,8,0,0">
+                        <StackPanel Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="{Binding GnssCfgBaudText, StringFormat='Prędkość: {0}'}" Margin="0,0,20,0" FontFamily="Consolas" />
+                                <TextBlock Text="{Binding GnssCfgStateText, StringFormat='Stan automatu: {0}'}" Margin="0,0,20,0" FontFamily="Consolas" />
+                                <TextBlock Text="{Binding GnssCfgVersionText, StringFormat='Wersja modułu: {0}'}" FontFamily="Consolas" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding GnssCfgItems}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource CfgChip}">
+                                            <TextBlock Style="{StaticResource CfgChipText}" FontSize="11.5">
+                                                <Run Text="{Binding Label, Mode=OneWay}" /><Run Text=" — " /><Run Text="{Binding StateText, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Expander>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <ComboBox ItemsSource="{Binding RestartKinds}" SelectedItem="{Binding RestartKind}" Width="120" VerticalAlignment="Center" />
+                        <Button Content="Restartuj odbiornik" Command="{Binding GnssRestartCommand}" />
+                        <Button Content="Wyzeruj liczniki" Command="{Binding ClearCountersCommand}" />
+                        <Button Content="Kopiuj protokół" Command="{Binding CopyGnssDiagProtocolCommand}" />
+                        <Button Content="Odśwież teraz" Command="{Binding GetGnssDiagCommand}" Margin="24,0,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </TabItem>
 
         <!-- ===================== Parametry ===================== -->
@@ -210,6 +532,13 @@
                                                  Text="{Binding HexText, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsReadOnly}" />
                                         <TextBox Grid.Column="1" Visibility="{Binding IsPlainNumeric, Converter={StaticResource BoolToVis}}"
                                                  Text="{Binding NumericText, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsReadOnly}" />
+                                        <WrapPanel Grid.Column="1" Visibility="{Binding IsConstellationMask, Converter={StaticResource BoolToVis}}">
+                                            <CheckBox Content="GPS" IsChecked="{Binding ConstGps}" Margin="0,4,8,4" />
+                                            <CheckBox Content="GLONASS" IsChecked="{Binding ConstGlonass}" Margin="0,4,8,4" />
+                                            <CheckBox Content="Galileo" IsChecked="{Binding ConstGalileo}" Margin="0,4,8,4" />
+                                            <CheckBox Content="BDS" IsChecked="{Binding ConstBds}" Margin="0,4,8,4" />
+                                            <CheckBox Content="QZSS" IsChecked="{Binding ConstQzss}" Margin="0,4,0,4" />
+                                        </WrapPanel>
 
                                         <TextBlock Grid.Column="2" Text="{Binding Unit}" VerticalAlignment="Center" Opacity="0.7" />
                                         <Button Grid.Column="3" Content="Zapisz" Command="{Binding WriteCommand}" IsEnabled="{Binding IsReadOnly, Converter={StaticResource InverseBool}}" />

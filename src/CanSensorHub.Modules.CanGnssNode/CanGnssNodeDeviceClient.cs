@@ -86,6 +86,75 @@ public sealed record CanGnssNodeSkyStatus(byte SatsInView, byte SatsUsed, byte C
 /// <summary>One quantity reading from READ_SENSOR — record_layouts.sensor_reading (6 B: QTY, VALUE, READING_STATUS), status ignored for display (CanGnssNode doesn't declare RANGE_LIMITS, so it's always OK in practice).</summary>
 public sealed record CanGnssNodeSensorReading(CanGnssNodeQuantity Quantity, double Value, string Unit, byte Status);
 
+/// <summary>GET_GNSS_DIAG (0x86) — diagnostyka odbiornika, 48 B LE (device.yaml's device_opcodes.GET_GNSS_DIAG). Pola z sentynelem "brak" są nullable.</summary>
+public sealed record CanGnssNodeGnssDiag(
+    bool Nmea, bool Pps, bool FixValid, bool CfgDone, bool CfgErr, bool Gbs, bool JamKnown, bool VersionKnown,
+    CanGnssNodeFixType FixType, byte SatsUsed, byte SatsInView, byte SatsTracked,
+    byte UsedGps, byte UsedGlonass, byte UsedGalileo, byte UsedBds, byte UsedQzss,
+    byte Cn0Max, byte Cn0Avg, byte Cn0Top4, byte Jam,
+    double Pdop, double Hdop, double Vdop, double? ErrHM, double? ErrVM,
+    ushort? TtffS, ushort FixLosses, double FixAvailPct,
+    double? ClockPpm, ushort? PpsJitterTicks, ushort PpsMissed, ushort? RmcDelayMs,
+    byte? Baud, byte LinkLoadPct, ushort NmeaErr, ushort UartErr, ushort CmdFail, byte ModuleRestarts,
+    bool? EasyEnabled, byte? EasyDays)
+{
+    public static CanGnssNodeGnssDiag Parse(byte[] d)
+    {
+        var flags = d[0];
+        var jam = d[13];
+        var errH = BitConverter.ToUInt16(d, 20);
+        var errV = BitConverter.ToUInt16(d, 22);
+        var ttff = BitConverter.ToUInt16(d, 24);
+        var clockPpm = BitConverter.ToInt16(d, 30);
+        var ppsJitter = BitConverter.ToUInt16(d, 32);
+        var rmcDelay = BitConverter.ToUInt16(d, 36);
+        var baud = d[38];
+        var easy = d[47];
+        return new(
+            Nmea: (flags & 0x01) != 0, Pps: (flags & 0x02) != 0, FixValid: (flags & 0x04) != 0, CfgDone: (flags & 0x08) != 0,
+            CfgErr: (flags & 0x10) != 0, Gbs: (flags & 0x20) != 0, JamKnown: (flags & 0x40) != 0, VersionKnown: (flags & 0x80) != 0,
+            FixType: Enum.IsDefined(typeof(CanGnssNodeFixType), d[1]) ? (CanGnssNodeFixType)d[1] : CanGnssNodeFixType.None,
+            SatsUsed: d[2], SatsInView: d[3], SatsTracked: d[4],
+            UsedGps: d[5], UsedGlonass: d[6], UsedGalileo: d[7], UsedBds: d[8], UsedQzss: d[9],
+            Cn0Max: d[10], Cn0Avg: d[11], Cn0Top4: d[12], Jam: jam,
+            Pdop: BitConverter.ToUInt16(d, 14) * 0.01, Hdop: BitConverter.ToUInt16(d, 16) * 0.01, Vdop: BitConverter.ToUInt16(d, 18) * 0.01,
+            ErrHM: errH == 65535 ? null : errH * 0.01, ErrVM: errV == 65535 ? null : errV * 0.01,
+            TtffS: ttff == 65535 ? null : ttff, FixLosses: BitConverter.ToUInt16(d, 26), FixAvailPct: BitConverter.ToUInt16(d, 28) * 0.01,
+            ClockPpm: clockPpm == -32768 ? null : clockPpm * 0.1, PpsJitterTicks: ppsJitter == 65535 ? null : ppsJitter,
+            PpsMissed: BitConverter.ToUInt16(d, 34), RmcDelayMs: rmcDelay == 65535 ? null : rmcDelay,
+            Baud: baud == 255 ? null : baud, LinkLoadPct: d[39],
+            NmeaErr: BitConverter.ToUInt16(d, 40), UartErr: BitConverter.ToUInt16(d, 42), CmdFail: BitConverter.ToUInt16(d, 44),
+            ModuleRestarts: d[46],
+            EasyEnabled: easy == 255 ? null : (easy & 0x80) != 0, EasyDays: easy == 255 ? null : (byte)(easy & 0x03));
+    }
+}
+
+/// <summary>GET_SATS (0x87) — jeden satelita, 6 B/rekord (device.yaml's device_opcodes.GET_SATS). Bez stanu nieba węzeł odpowiada ERR_NOT_READY (brak segmentów STREAM, patrz ResponseReceived).</summary>
+public sealed record CanGnssNodeSatellite(CanGnssNodeGnssSystem System, bool Used, byte Prn, sbyte? ElevDeg, ushort? AzDeg, byte Cn0)
+{
+    public static CanGnssNodeSatellite Parse(ReadOnlySpan<byte> d)
+    {
+        var sysByte = d[0];
+        var sys = Enum.IsDefined(typeof(CanGnssNodeGnssSystem), (byte)(sysByte & 0x0F)) ? (CanGnssNodeGnssSystem)(sysByte & 0x0F) : CanGnssNodeGnssSystem.Unknown;
+        var elevRaw = unchecked((sbyte)d[2]);
+        var az = BitConverter.ToUInt16(d.Slice(3, 2));
+        return new(sys, (sysByte & 0x80) != 0, d[1], elevRaw == -128 ? null : elevRaw, az == 65535 ? null : az, d[5]);
+    }
+}
+
+/// <summary>GET_GNSS_INFO (0x88) — łącze i konfiguracja odbiornika, 40 B LE (device.yaml's device_opcodes.GET_GNSS_INFO). CfgOk/CfgUnsupported/CfgFailed są maskami pozycji konfiguracji (bity jak w device.yaml, patrz CanGnssNodeTables).</summary>
+public sealed record CanGnssNodeGnssInfo(byte? Baud, byte CfgState, ushort CfgOk, ushort CfgUnsupported, ushort CfgFailed, string Version)
+{
+    public static CanGnssNodeGnssInfo Parse(byte[] d)
+    {
+        var baud = d[0];
+        var versionSpan = d.AsSpan(8, 32);
+        var nullIdx = versionSpan.IndexOf((byte)0);
+        var version = System.Text.Encoding.ASCII.GetString(nullIdx >= 0 ? versionSpan[..nullIdx] : versionSpan);
+        return new(baud == 255 ? null : baud, d[1], BitConverter.ToUInt16(d, 2), BitConverter.ToUInt16(d, 4), BitConverter.ToUInt16(d, 6), version);
+    }
+}
+
 /// <summary>
 /// Typed request/response layer for one CanGnssNode instance, built on the shared envelope codec —
 /// identical structure to MpswpDeviceClient/MpccDeviceClient. Etap 2a only (see CanGnssNodeProtocol.cs):
@@ -110,6 +179,10 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     public event EventHandler<CanGnssNodeGnssTime>? GnssTimeReceived;
     public event EventHandler<CanGnssNodeSkyStatus>? SkyReceived;
     public event EventHandler<DeviceStatusExt>? StatusExtReceived;
+    public event EventHandler<CanGnssNodeGnssDiag>? GnssDiagReceived;
+    /// <summary>GET_SATS — lista pusta jest ważnym wynikiem tylko razem z Ok; ERR_NOT_READY (brak stanu nieba) dociera jako ResponseReceived, nie tutaj.</summary>
+    public event EventHandler<IReadOnlyList<CanGnssNodeSatellite>>? SatsReceived;
+    public event EventHandler<CanGnssNodeGnssInfo>? GnssInfoReceived;
     public event EventHandler<IReadOnlyDictionary<byte, (byte Type, byte Flags)>>? ParamsListReceived;
     public event EventHandler<IReadOnlyDictionary<byte, bool>>? ChannelsListReceived;
     public event EventHandler<IReadOnlyDictionary<byte, byte>>? SensorsListReceived;
@@ -257,6 +330,21 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
             if (Enum.IsDefined(typeof(CanGnssNodeSensor), seg.Arg))
                 SensorReadingsReceived?.Invoke(this, ((CanGnssNodeSensor)seg.Arg, readings));
         }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.GetGnssDiag && data.Length >= 48)
+        {
+            GnssDiagReceived?.Invoke(this, CanGnssNodeGnssDiag.Parse(data));
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.GetSats)
+        {
+            var sats = new List<CanGnssNodeSatellite>();
+            for (var i = 0; i + 6 <= data.Length; i += 6)
+                sats.Add(CanGnssNodeSatellite.Parse(data.AsSpan(i, 6)));
+            SatsReceived?.Invoke(this, sats);
+        }
+        else if (seg.Obj == (byte)CanGnssNodeReqOp.GetGnssInfo && data.Length >= 40)
+        {
+            GnssInfoReceived?.Invoke(this, CanGnssNodeGnssInfo.Parse(data));
+        }
     }
 
     private static CanGnssNodeRtcTime ParseTime(byte[] d) => new(d[0], d[1], d[2], d[3], d[4], 2000 + d[5], d[6]);
@@ -302,6 +390,9 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     /// <summary>GNSS_RESTART — guard 0xC5 obowiązkowy; cold/full cold gubią efemerydy, TTFF rośnie do minut.</summary>
     public Task GnssRestartAsync(CanGnssNodeGnssRestartKind kind, CancellationToken ct = default) =>
         Send(CanGnssNodeReqOp.GnssRestart, data: new byte[] { 0xC5, (byte)kind }, ct: ct);
+    public Task GetGnssDiagAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetGnssDiag, ct: ct);
+    public Task GetSatsAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetSats, ct: ct);
+    public Task GetGnssInfoAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetGnssInfo, ct: ct);
 
     public void Dispose()
     {

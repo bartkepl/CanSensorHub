@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CanSensorHub.Core.Modules;
@@ -54,6 +55,9 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
         Client.SensorReadingsReceived += OnSensorReadings;
         Client.SelfTestReceived += OnSelfTest;
         Client.CalPointReceived += OnCalPointResult;
+        Client.GnssDiagReceived += OnGnssDiag;
+        Client.SatsReceived += OnSats;
+        Client.GnssInfoReceived += OnGnssInfo;
         Client.Error += (_, msg) => AppendEventRow("ERROR", "-", msg);
 
         InitDashboard();
@@ -61,6 +65,7 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
         InitParams();
         InitSensors();
         InitCalibration();
+        InitDiagGnss();
 
         RootView = new CanGnssNodeDeviceView { DataContext = this };
 
@@ -101,6 +106,8 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
     [ObservableProperty] private bool _canUseStatusExt;
     [ObservableProperty] private bool _canUseSelfTest;
     [ObservableProperty] private bool _canUseCalPoint;
+    /// <summary>GET_GNSS_DIAG/GET_SATS/GET_GNSS_INFO (0x86-0x88) — brak osobnego bitu CAPABILITIES, bramkowanie po BuildRevision (zgłoszenie 2026-12-14-CanGnssNode-diagnostyka-gnss.md).</summary>
+    [ObservableProperty] private bool _canUseGnssDiag;
 
     public bool HasFirmwareCompatWarning => !string.IsNullOrEmpty(FirmwareCompatWarning);
     public bool ShowExtendedInfoNote => !HasExtendedInfo;
@@ -194,6 +201,7 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
             CanUseStatusExt = info.Supports(DeviceCapability.StatusExt);
             CanUseSelfTest = info.Supports(DeviceCapability.SelfTest);
             CanUseCalPoint = info.Supports(DeviceCapability.CalPoint);
+            CanUseGnssDiag = info.HasExtendedInfo && info.BuildRevision >= CanGnssNodeInfo.GnssDiagMinBuild;
 
             // Odpytanie od razu, gdy zdolność dopiero co się pojawiła (pierwszy GET_INFO po wgraniu nowego
             // obrazu) — operator nie musi wiedzieć, że ma kliknąć "Odśwież", żeby zobaczyć nowy widok.
@@ -285,9 +293,19 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
     [ObservableProperty] private CanGnssNodeGnssRestartKind _restartKind = CanGnssNodeGnssRestartKind.Hot;
     public IReadOnlyList<CanGnssNodeGnssRestartKind> RestartKinds { get; } = Enum.GetValues<CanGnssNodeGnssRestartKind>();
 
+    // Podgląd tekstowy — docelowa zakładka "Diagnostyka GNSS" (wykres nieba, wykres C/N0, panele
+    // wskaźników kolorowane wg progów) czeka na wybór makiety GUI (zgłoszenie
+    // 2026-12-14-CanGnssNode-diagnostyka-gnss.md). Te trzy komendy/teksty dają dostęp do danych już teraz.
+    [ObservableProperty] private string _gnssDiagText = "brak danych (wyślij GET_GNSS_DIAG)";
+    [ObservableProperty] private string _satsText = "brak danych (wyślij GET_SATS)";
+    [ObservableProperty] private string _gnssInfoText = "brak danych (wyślij GET_GNSS_INFO)";
+
     [RelayCommand] private Task ReadFix() => Client.ReadFixAsync();
     [RelayCommand] private Task GetSky() => Client.GetSkyAsync();
     [RelayCommand] private Task GetGnssTime() => Client.GetGnssTimeAsync();
+    [RelayCommand] private Task GetGnssDiag() => Client.GetGnssDiagAsync();
+    [RelayCommand] private Task GetSats() => Client.GetSatsAsync();
+    [RelayCommand] private Task GetGnssInfo() => Client.GetGnssInfoAsync();
 
     [RelayCommand]
     private async Task GnssRestart()
@@ -319,6 +337,206 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
         var quality = string.Join(", ", new[] { t.Fix ? "FIX" : null, t.Pps ? "PPS" : null, t.Holdover ? "HOLDOVER" : null }.Where(s => s is not null));
         var dto = DateTimeOffset.FromUnixTimeMilliseconds((long)t.UnixTime * 1000 + t.Ms);
         GnssTimeText = $"{dto:yyyy-MM-dd HH:mm:ss.fff} UTC · jakość: {quality}";
+    }
+
+    private static string DescribeJam(byte jam) => jam switch { 0 => "brak", 1 => "ostrzeżenie", 2 => "krytyczne", 255 => "nieznany", _ => $"0x{jam:X2}" };
+    private static string FmtOrDash(double? v, string format) => v is { } x ? x.ToString(format, CultureInfo.InvariantCulture) : "—";
+    private static string FmtOrDash(ushort? v) => v is { } x ? x.ToString(CultureInfo.InvariantCulture) : "—";
+
+    private void OnGnssDiag(object? sender, CanGnssNodeGnssDiag d)
+    {
+        var flags = string.Join(" ", new[]
+        {
+            d.Nmea ? "NMEA" : null, d.Pps ? "PPS" : null, d.FixValid ? "FIX_VALID" : null, d.CfgDone ? "CFG_DONE" : null,
+            d.CfgErr ? "CFG_ERR" : null, d.Gbs ? "GBS" : null,
+        }.Where(s => s is not null));
+        GnssDiagText =
+            $"FLAGS: {(flags.Length == 0 ? "brak" : flags)}\n" +
+            $"Typ {d.FixType} · satelity: użyte {d.SatsUsed}, widoczne {d.SatsInView}, śledzone {d.SatsTracked} " +
+            $"(GPS {d.UsedGps}, GLONASS {d.UsedGlonass}, Galileo {d.UsedGalileo}, BDS {d.UsedBds}, QZSS {d.UsedQzss})\n" +
+            $"C/N0: maks {d.Cn0Max}, śr. {d.Cn0Avg}, top4 {d.Cn0Top4} dB-Hz · JAM: {(d.JamKnown ? DescribeJam(d.Jam) : "nieznany")}\n" +
+            $"PDOP {d.Pdop:F2} · HDOP {d.Hdop:F2} · VDOP {d.Vdop:F2} · błąd poz. {FmtOrDash(d.ErrHM, "F2")} m / wys. {FmtOrDash(d.ErrVM, "F2")} m (GBS: {(d.Gbs ? "aktualny" : "brak")})\n" +
+            $"TTFF {FmtOrDash(d.TtffS)} s · utraty fixu {d.FixLosses} · dostępność {d.FixAvailPct:F2} %\n" +
+            $"Zegar {(d.ClockPpm is { } ppm ? $"{ppm:F1} ppm" : "—")} · PPS jitter {FmtOrDash(d.PpsJitterTicks)} (×250 ns) · PPS missed {d.PpsMissed} · RMC delay {FmtOrDash(d.RmcDelayMs)} ms\n" +
+            $"Łącze: {(d.Baud is { } b ? CanGnssNodeTables.GnssBaudNames.GetValueOrDefault(b, $"0x{b:X2}") + " bit/s" : "nieustalone")}, obciążenie {d.LinkLoadPct} % · " +
+            $"NMEA_ERR {d.NmeaErr}, UART_ERR {d.UartErr}, CMD_FAIL {d.CmdFail} · restarty modułu {d.ModuleRestarts}\n" +
+            $"EASY: {(d.EasyEnabled is { } ee ? (ee ? $"włączone ({d.EasyDays} dni)" : "wyłączone") : "nieznane")}" +
+            (d.VersionKnown ? "" : " · wersja modułu jeszcze nieznana (wyślij GET_GNSS_INFO)");
+
+        ApplyDiagKokpit(d);
+    }
+
+    private void OnSats(object? sender, IReadOnlyList<CanGnssNodeSatellite> sats)
+    {
+        if (sats.Count == 0) { SatsText = "brak satelitów w ostatnim GSV"; }
+        else
+        {
+            var lines = sats.OrderByDescending(s => s.Used).ThenBy(s => s.System).ThenBy(s => s.Prn)
+                .Select(s => $"{CanGnssNodeTables.GnssSystemLetters[s.System]}{s.Prn:D2}  el {(s.ElevDeg is { } e ? $"{e,3}°" : "  —")}  az {(s.AzDeg is { } a ? $"{a,3}°" : "  —")}  C/N0 {s.Cn0,2} dB-Hz  {(s.Used ? "UŻYTY" : "")}");
+            SatsText = $"{sats.Count} satelitów:\n" + string.Join("\n", lines);
+        }
+
+        ApplySatsKokpit(sats);
+    }
+
+    private void OnGnssInfo(object? sender, CanGnssNodeGnssInfo i)
+    {
+        var state = i.CfgState switch { 0 => "szukanie prędkości", 1 => "zmiana prędkości", 2 => "konfiguracja", 3 => "gotowe", _ => $"0x{i.CfgState:X2}" };
+        var baud = i.Baud is { } b ? CanGnssNodeTables.GnssBaudNames.GetValueOrDefault(b, $"0x{b:X2}") + " bit/s" : "nieustalona";
+        GnssInfoText =
+            $"Łącze: {baud} · stan konfiguracji: {state}\n" +
+            $"Wersja modułu: {(string.IsNullOrWhiteSpace(i.Version) ? "—" : i.Version)}\n" +
+            $"Konfiguracja — OK: 0x{i.CfgOk:X4}, nieobsługiwane: 0x{i.CfgUnsupported:X4}, błąd: 0x{i.CfgFailed:X4}";
+
+        _lastGnssInfo = i;
+        GnssCfgBaudText = baud;
+        GnssCfgStateText = state;
+        GnssCfgVersionText = string.IsNullOrWhiteSpace(i.Version) ? "—" : i.Version;
+        GnssCfgItems.Clear();
+        foreach (var (bit, label) in CanGnssNodeTables.GnssCfgBits)
+        {
+            var mask = 1 << bit;
+            var (text, level) = (i.CfgFailed & mask) != 0 ? ("błąd", "Bad")
+                : (i.CfgUnsupported & mask) != 0 ? ("nieobsługiwane", "Neutral")
+                : (i.CfgOk & mask) != 0 ? ("OK", "Good")
+                : ("nieznane", "Neutral");
+            GnssCfgItems.Add(new CfgItemVm(label, text, level));
+        }
+    }
+
+    #endregion
+
+    #region Diagnostyka GNSS (Kokpit — wariant 2 z makiety, wybrany przez operatora 2026-12-14)
+
+    public ObservableCollection<GnssSatelliteRowVm> GnssSatelliteRows { get; } = [];
+    public ObservableCollection<KpiTileVm> GnssKpiTiles { get; } = [];
+    public ObservableCollection<CfgItemVm> GnssCfgItems { get; } = [];
+
+    [ObservableProperty] private string _diagBannerTitle = "brak danych";
+    [ObservableProperty] private string _diagBannerSub = "otwórz zakładkę albo odśwież ręcznie";
+    [ObservableProperty] private string _diagBannerLevel = "Neutral";
+    [ObservableProperty] private string _gnssCfgBaudText = "—";
+    [ObservableProperty] private string _gnssCfgStateText = "—";
+    [ObservableProperty] private string _gnssCfgVersionText = "—";
+    /// <summary>Okrąg maski elewacji (GNSS_ELEV_MASK) na wykresie nieba — Width/Height i Canvas.Left/Top wymagają gotowych liczb, bo XAML nie liczy "2×promień"/"środek−promień" w locie.</summary>
+    [ObservableProperty] private double _elevMaskDiameter;
+    [ObservableProperty] private double _elevMaskOffset;
+
+    private readonly DispatcherTimer _diagTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private CanGnssNodeGnssDiag? _lastDiag;
+    private CanGnssNodeGnssInfo? _lastGnssInfo;
+    private int _lastSatsCount;
+
+    private void InitDiagGnss()
+    {
+        _diagTimer.Tick += (_, _) =>
+        {
+            if (!CanUseGnssDiag) { _diagTimer.Stop(); return; }
+            _ = Client.GetGnssDiagAsync();
+            _ = Client.GetSatsAsync();
+        };
+
+        if (_paramById.TryGetValue(0x1E, out var elevMaskRow)) // GNSS_ELEV_MASK
+        {
+            SetElevMask(elevMaskRow.Value);
+            elevMaskRow.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ParamEditRowVm.Value)) SetElevMask(elevMaskRow.Value);
+            };
+        }
+        else
+        {
+            SetElevMask(5); // domyślna GNSS_ELEV_MASK (device.yaml), dopóki LIST_PARAMS/odczyt nie przyjdą
+        }
+    }
+
+    private void SetElevMask(double deg)
+    {
+        var r = SkyPlotGeometry.RadiusForElev(deg);
+        ElevMaskDiameter = r * 2;
+        ElevMaskOffset = SkyPlotGeometry.Center - r;
+    }
+
+    /// <summary>Wołane z code-behind przy wejściu/wyjściu z zakładki "Diagnostyka GNSS" (TabControl.SelectionChanged) — GET_GNSS_DIAG/GET_SATS odświeżają się co 3 s tylko, gdy zakładka jest widoczna (zgłoszenie §5).</summary>
+    public void SetGnssDiagTabVisible(bool visible)
+    {
+        if (visible)
+        {
+            _ = Client.GetGnssInfoAsync();
+            _ = Client.GetGnssDiagAsync();
+            _ = Client.GetSatsAsync();
+            if (CanUseGnssDiag) _diagTimer.Start();
+        }
+        else
+        {
+            _diagTimer.Stop();
+        }
+    }
+
+    private static string Cn0TopLevel(byte v) => v >= 40 ? "Good" : "Warn";
+    private static string HdopLevel(double hdop) => hdop < 1.5 ? "Good" : hdop > 5 ? "Bad" : "Warn";
+    private static string JamLevel(bool known, byte jam) => !known ? "Neutral" : jam switch { 0 => "Good", 1 => "Warn", 2 => "Bad", _ => "Neutral" };
+    private static string LinkLoadLevel(byte pct) => pct > 80 ? "Warn" : "Good";
+    private static string OverallLevel(CanGnssNodeGnssDiag d) =>
+        d.CfgErr ? "Bad" : d.LinkLoadPct > 80 || (d.JamKnown && d.Jam >= 1) || d.Hdop > 5 ? "Warn" : "Good";
+
+    private void ApplyDiagKokpit(CanGnssNodeGnssDiag d)
+    {
+        _lastDiag = d;
+        DiagBannerTitle = $"FIX {d.FixType} · {(d.FixValid ? "OK" : "BRAK")}";
+        DiagBannerSub = $"{d.SatsUsed} satelitów w rozwiązaniu · dostępność {d.FixAvailPct:F2} %";
+        DiagBannerLevel = OverallLevel(d);
+
+        GnssKpiTiles.Clear();
+        GnssKpiTiles.Add(new("CN0 TOP4", $"{d.Cn0Top4} dB-Hz", Cn0TopLevel(d.Cn0Top4)));
+        GnssKpiTiles.Add(new("HDOP", d.Hdop.ToString("F2", CultureInfo.InvariantCulture), HdopLevel(d.Hdop)));
+        GnssKpiTiles.Add(new("JAM", d.JamKnown ? DescribeJam(d.Jam) : "nieznany", JamLevel(d.JamKnown, d.Jam)));
+        GnssKpiTiles.Add(new("Obciążenie NMEA", $"{d.LinkLoadPct} %", LinkLoadLevel(d.LinkLoadPct)));
+        GnssKpiTiles.Add(new("TTFF", FmtOrDash(d.TtffS) + " s", "Neutral"));
+        GnssKpiTiles.Add(new("Zegar MCU", d.ClockPpm is { } ppm ? $"{ppm:F1} ppm" : "—", "Neutral"));
+        GnssKpiTiles.Add(new("Dostępność", $"{d.FixAvailPct:F2} %", "Neutral"));
+    }
+
+    private void ApplySatsKokpit(IReadOnlyList<CanGnssNodeSatellite> sats)
+    {
+        _lastSatsCount = sats.Count;
+        GnssSatelliteRows.Clear();
+        foreach (var s in sats.OrderByDescending(x => x.Used).ThenBy(x => x.System).ThenBy(x => x.Prn))
+        {
+            var onPlot = s.ElevDeg is not null && s.AzDeg is not null;
+            var (x, y) = onPlot ? SkyPlotGeometry.Position(s.ElevDeg!.Value, s.AzDeg!.Value) : (0, 0);
+
+            GnssSatelliteRows.Add(new GnssSatelliteRowVm
+            {
+                SystemBadge = CanGnssNodeTables.GnssSystemLetters[s.System],
+                SystemName = CanGnssNodeTables.GnssSystemNames[s.System],
+                Prn = s.Prn,
+                ElevText = s.ElevDeg is { } e ? $"{e}°" : "—",
+                AzText = s.AzDeg is { } a ? $"{a}°" : "—",
+                ElevRaw = s.ElevDeg, AzRaw = s.AzDeg,
+                Cn0 = s.Cn0,
+                Used = s.Used,
+                ColorBucket = Cn0Levels.BucketOf(s.Cn0),
+                IsOnPlot = onPlot, PlotX = x, PlotY = y,
+                BarHeight = Cn0ChartGeometry.BarHeight(s.Cn0),
+            });
+        }
+    }
+
+    [RelayCommand]
+    private void CopyGnssDiagProtocol()
+    {
+        if (_lastDiag is null) return;
+        var text =
+            $"# Protokół odbioru GNSS — {InstanceName}\n" +
+            $"Data: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}\n" +
+            $"Węzeł: fw {FwVersionText}, build {BuildRevisionText}, UID {UidText}\n\n" +
+            $"{GnssDiagText}\n\n" +
+            $"Satelity (GET_SATS): {_lastSatsCount}\n\n" +
+            (_lastGnssInfo is not null
+                ? $"Łącze: {GnssCfgBaudText}, stan konfiguracji: {GnssCfgStateText}, wersja modułu: {GnssCfgVersionText}\n"
+                : "");
+        Clipboard.SetText(text);
     }
 
     #endregion
@@ -367,6 +585,8 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
     {
         if (r.Opcode == (byte)CanGnssNodeReqOp.ReadParam && r.Status == StatusCode.Ok && r.Data.Length > 0 && _paramById.TryGetValue(r.Arg, out var row))
             row.ApplyDeviceValue(ParamCodec.Decode(row.Descriptor.Type, r.Data));
+        else if (r.Opcode == (byte)CanGnssNodeReqOp.GetSats && r.Status == StatusCode.ErrNotReady)
+            SatsText = "ERR_NOT_READY — węzeł nie ma jeszcze stanu nieba (GSV)";
     }
 
     /// <summary>LIST_PARAMS — wiersze, których węzeł jeszcze nie zgłasza (zestaw rośnie w E3/E4/E5), są przyciemnione zamiast ukryte.</summary>
@@ -696,6 +916,11 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
             : Enum.IsDefined(typeof(CanGnssNodeSensor), e.Source) ? CanGnssNodeTables.SensorNames[(CanGnssNodeSensor)e.Source] : $"0x{e.Source:X2}";
 
         AppendEventRow(source, code, e.Data, string.Join(' ', e.Data.Select(b => b.ToString("X2"))));
+
+        // CONFIG_CHANGED na parametrze GNSS (0x12-0x1F): GET_GNSS_INFO odświeża maski CFG_OK/CFG_UNSUPPORTED/
+        // CFG_FAILED, które zmiana mogła przesunąć (zgłoszenie 2026-12-14-CanGnssNode-diagnostyka-gnss.md §5).
+        if (code == nameof(CanGnssNodeEventCode.ConfigChanged) && e.Data.Length >= 1 && e.Data[0] is >= 0x12 and <= 0x1F && CanUseGnssDiag)
+            _ = Client.GetGnssInfoAsync();
     }
 
     private void AppendEventRow(string source, string code, byte[] data, string dataHex)
@@ -779,6 +1004,7 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
 
     public void Dispose()
     {
+        _diagTimer.Stop();
         Client.Dispose();
     }
 }
