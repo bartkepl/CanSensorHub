@@ -44,7 +44,7 @@ public static class CanGeigerProbeInfo
     public const byte FwVersionMinor = 0;
     public const byte HwVersionMajor = 1;
     public const byte HwVersionMinor = 0;
-    public const ushort BuildRevision = 3;
+    public const ushort BuildRevision = 7;
 
     public const byte ProtocolVersion = 1;
     public const ushort DeviceType = 0x0004;

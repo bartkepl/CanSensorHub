@@ -40,10 +40,10 @@ public static class CanGnssNodeNodes
 public static class CanGnssNodeInfo
 {
     public const byte FwVersionMajor = 0;
-    public const byte FwVersionMinor = 0;
+    public const byte FwVersionMinor = 2;
     public const byte HwVersionMajor = 1;
     public const byte HwVersionMinor = 0;
-    public const ushort BuildRevision = 1;
+    public const ushort BuildRevision = 4;
 
     /// <summary>Wersja układu 29-bitowego identyfikatora.</summary>
     public const byte ProtocolVersion = 1;
