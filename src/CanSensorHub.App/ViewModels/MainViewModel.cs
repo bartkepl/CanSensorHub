@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CanSensorHub.Core.Can;
 using CanSensorHub.Core.Modules;
+using CanSensorHub.Core.Time;
 using CanSensorHub.Core.Tools;
 using CanSensorHub.Modules.CanGeigerProbe;
 using CanSensorHub.Modules.CanGnssNode;
@@ -27,6 +28,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public CanBusService Bus { get; } = new();
     public ModuleRegistry Registry { get; } = new();
     public BusMonitorViewModel BusMonitor { get; }
+    /// <summary>Hub jako źródło czasu magistrali (zgłoszenie 2026-12-13-CanGeigerProbe-host-zrodlem-czasu.md) — żyje tu, nie w module, bo dotyczy całej magistrali.</summary>
+    public BusTimeSyncService BusTime { get; }
     public ObservableCollection<DeviceEntry> Devices { get; } = [];
 
     /// <summary>Narzędzia wykryte w katalogu aplikacji (zestawy <c>CanSensorHub.Tools.*</c>). Pusta lista, gdy build pominął narzędzia.</summary>
@@ -62,6 +65,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     [NotifyCanExecuteChangedFor(nameof(DisconnectCommand))]
     [NotifyCanExecuteChangedFor(nameof(AddDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SyncTimeNowCommand))]
     private bool _isConnected;
 
     [ObservableProperty]
@@ -78,6 +82,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(IsConnected))]
     private void AddDevice() => AddDeviceRequested?.Invoke(this, EventArgs.Empty);
 
+    [RelayCommand(CanExecute = nameof(IsConnected))]
+    private Task SyncTimeNow() => BusTime.SendNowAsync();
+
     public MainViewModel()
     {
         Registry.Register(new MpccModuleDescriptor());
@@ -85,6 +92,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Registry.Register(new CanGnssNodeModuleDescriptor());
         Registry.Register(new CanGeigerProbeModuleDescriptor());
         BusMonitor = new BusMonitorViewModel(Bus);
+        BusTime = new BusTimeSyncService(Bus);
+        BusTime.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BusTimeSyncService.PeriodSeconds)) SaveSettings(); };
         var toolErrors = new List<string>();
         Tools = HubToolDiscovery.DiscoverInDirectory(AppContext.BaseDirectory, toolErrors.Add);
         if (toolErrors.Count > 0) LastError = $"Nie wczytano narzędzia: {string.Join("; ", toolErrors)}";
@@ -104,6 +113,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedPort = settings.Port ?? AvailablePorts.FirstOrDefault();
         SelectedBitrate = AvailableBitrates.Contains(settings.Bitrate) ? settings.Bitrate : 500000;
         _pendingDevices = settings.Devices;
+        BusTime.PeriodSeconds = settings.TimeSyncPeriodSeconds;
     }
 
     private void OnDevicesChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -234,12 +244,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 NodeId = d.Instance.NodeId,
                 InstanceName = d.Instance.InstanceName,
             }).ToList(),
+            TimeSyncPeriodSeconds = BusTime.PeriodSeconds,
         });
     }
 
     public void Dispose()
     {
         foreach (var entry in Devices) entry.Instance.Dispose();
+        BusTime.Dispose();
         Bus.Dispose();
     }
 }

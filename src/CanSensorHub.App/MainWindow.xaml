@@ -17,6 +17,11 @@
     </Window.Resources>
 
     <DockPanel>
+        <!-- ===================== Status bar ===================== -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0">
+            <TextBlock Margin="10,4" Text="{Binding BusTime.StatusText, StringFormat='Źródło czasu magistrali: {0}'}" Opacity="0.8" FontSize="12" />
+        </Border>
+
         <!-- ===================== Connection toolbar ===================== -->
         <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
             <!-- Grupy paska zawijają się do kolejnego wiersza, gdy okno jest za wąskie. Teksty stanu i błędu
@@ -53,6 +58,12 @@
                                TextTrimming="CharacterEllipsis" ToolTip="{Binding ConnectionStatusText}" />
                     <TextBlock Text="{Binding LastError}" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource Brush.Danger}"
                                MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTip="{Binding LastError}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
+                    <TextBlock Text="Czas magistrali, okres (s, 0=wył.):" VerticalAlignment="Center" Margin="0,0,4,0"
+                               ToolTip="Hub nadaje SET_TIME_SYNC (ARG=host) co tyle sekund, ustępując węzłowi wzorcowemu z fixem. 0 = wyłączone (domyślnie).&#10;Uwaga: MPCC i MPSWP (rewizja 2.0) przyjmują każdą taką ramkę bez stosowania reguły wyboru źródła." />
+                    <TextBox Text="{Binding BusTime.PeriodSeconds, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,8,0" />
+                    <Button Content="Synchronizuj teraz" Command="{Binding SyncTimeNowCommand}" Style="{StaticResource ToolbarButton}" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2">
                     <Button Content="+ Dodaj urządzenie..." Command="{Binding AddDeviceCommand}" Margin="0,0,0,0" Padding="10,4"
