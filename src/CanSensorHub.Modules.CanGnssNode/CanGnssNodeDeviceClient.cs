@@ -115,6 +115,8 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     public event EventHandler<IReadOnlyDictionary<byte, byte>>? SensorsListReceived;
     public event EventHandler<(CanGnssNodeSensor Sensor, IReadOnlyList<CanGnssNodeSensorReading> Readings)>? SensorReadingsReceived;
     public event EventHandler<byte>? SelfTestReceived;
+    /// <summary>CAL_POINT response (RESPONSE, nie STREAM) — ARG niesie wielkość, więc dociera tu razem ze statusem (ERR_READONLY/ERR_NOT_READY/ERR_OUT_OF_RANGE/ERR_BAD_PARAM czytelne bez parsowania Data).</summary>
+    public event EventHandler<(CanGnssNodeQuantity Quantity, StatusCode Status, CalPointResult Result)>? CalPointReceived;
     public event EventHandler<string>? Error;
 
     public CanGnssNodeDeviceClient(CanBusService bus, byte nodeId)
@@ -181,6 +183,11 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
         else if (r.Opcode == (byte)CanGnssNodeReqOp.SelfTest && r.Status == StatusCode.Ok && r.Data.Length >= 1)
         {
             SelfTestReceived?.Invoke(this, r.Data[0]);
+        }
+        else if (r.Opcode == (byte)CanGnssNodeReqOp.CalPoint && Enum.IsDefined(typeof(CanGnssNodeQuantity), r.Arg))
+        {
+            var result = r.Status == StatusCode.Ok ? CalPointResult.Parse(r.Data) : default;
+            CalPointReceived?.Invoke(this, ((CanGnssNodeQuantity)r.Arg, r.Status, result));
         }
         ResponseReceived?.Invoke(this, r);
     }
@@ -286,6 +293,8 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     public Task ReadSensorAsync(CanGnssNodeSensor sensor, CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadSensor, (byte)sensor, ct: ct);
     public Task GetStatusExtAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetStatusExt, ct: ct);
     public Task SelfTestAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.SelfTest, ct: ct);
+    public Task CalPointAsync(CanGnssNodeQuantity quantity, CalPointKind point, int reference, CancellationToken ct = default) =>
+        Send(CanGnssNodeReqOp.CalPoint, (byte)quantity, CalPointCodec.BuildRequest(point, reference), ct);
 
     public Task ReadFixAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadFix, ct: ct);
     public Task GetGnssTimeAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetGnssTime, ct: ct);

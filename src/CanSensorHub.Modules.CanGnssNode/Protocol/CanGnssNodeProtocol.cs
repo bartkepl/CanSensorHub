@@ -14,8 +14,14 @@ namespace CanSensorHub.Modules.CanGnssNode.Protocol;
 /// GNSS własne. Obraz E2 (zgłoszenie 2026-12-13-CanGnssNode-obraz-E2.md; CAPABILITIES = 0x000237FF) dodaje
 /// SENSORS, PARAMS_NV, TIME_SYNC, LIST_PARAMS, LIST_CHANNELS, SELF_TEST, CAL_LOCK, ADDR_CONFLICT_DETECT,
 /// STATUS_EXT — stąd tutaj: parametry, LIST_PARAMS/LIST_CHANNELS, LIST_SENSORS/READ_SENSOR,
-/// GET_STATUS_EXT, SELF_TEST, i nowe zdarzenia (CONFIG_CHANGED/CRITICAL_ALARM/ADDR_CONFLICT). TIME_SOURCE
-/// (bit 20) i IMU/zdarzenia własne 0x80-0x85 dochodzą dopiero w E4 — poza zakresem.
+/// GET_STATUS_EXT, SELF_TEST, i nowe zdarzenia (CONFIG_CHANGED/CRITICAL_ALARM/ADDR_CONFLICT). Ten port
+/// (zgłoszenie 2026-12-13-CanGnssNode-kalibracja-torow.md) dodaje CAL_POINT — komenda powszechnej
+/// praktyki 0x23 wspólna dla całej rodziny od rewizji 2.2 CanBusCommon (ADR 0010), zastępująca
+/// wcześniejszy pomysł na numer urządzeniowy 0x85. CAL_DATE jest parametrem uniwersalnym 0x0D (nie
+/// własnym 0x38, jak zakładał pierwotny szkic obu zgłoszeń przed przyjęciem rewizji 2.2). TIME_SOURCE
+/// (bit 20) jest już zgłaszane przez obraz tego portu, ale obsługa hosta-jako-źródła-czasu (SET_TIME_SYNC
+/// ARG=0xFE) zostaje poza zakresem — patrz osobne, wciąż otwarte zgłoszenie o Hubie jako źródle czasu.
+/// IMU/zdarzenia własne 0x80-0x85 dochodzą dopiero w E4 — poza zakresem.
 /// </summary>
 public static class CanGnssNodeNodes
 {
@@ -135,6 +141,8 @@ public enum CanGnssNodeReqOp : byte
     GetStatusExt = 0x20,
     SelfTest = 0x21,
     ClearCounters = 0x22,
+    /// <summary>Od rewizji 2.2 CanBusCommon (ADR 0010) — kalibracja dwupunktowa toru, liczona w węźle.</summary>
+    CalPoint = 0x23,
 
     // --- komendy własne węzła (device.yaml's device_opcodes, zakres 0x80..0xFF) ---
     ReadFix = 0x80,
@@ -322,6 +330,13 @@ public static class CanGnssNodeTables
         [CanGnssNodeSensor.SupplyMon] = [CanGnssNodeQuantity.SupplyVoltage, CanGnssNodeQuantity.SupplyCurrent],
         [CanGnssNodeSensor.Mcu] = [CanGnssNodeQuantity.McuTemp, CanGnssNodeQuantity.Vdda],
     };
+
+    /// <summary>Tory kalibrowane CAL_POINT (device.yaml's <c>calibration_channels</c>): wielkość -> (id C0, id C1) w <see cref="CanGnssNodeParams"/>.</summary>
+    public static readonly IReadOnlyDictionary<CanGnssNodeQuantity, (byte C0, byte C1)> CalibrationChannels = new Dictionary<CanGnssNodeQuantity, (byte, byte)>
+    {
+        [CanGnssNodeQuantity.SupplyVoltage] = (0x34, 0x35),
+        [CanGnssNodeQuantity.SupplyCurrent] = (0x36, 0x37),
+    };
 }
 
 /// <summary>Canonical UPPER_SNAKE names (matching device.yaml/quantities registry) used as live-value-store keys.</summary>
@@ -408,5 +423,6 @@ public static class CanGnssNodeCapabilities
              | DeviceCapability.AddrConflictDetect
              | DeviceCapability.StatusExt
              | DeviceCapability.Gnss
-             | DeviceCapability.TimeSource);
+             | DeviceCapability.TimeSource
+             | DeviceCapability.CalPoint);
 }

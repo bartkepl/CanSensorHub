@@ -196,6 +196,7 @@
                                             <ColumnDefinition Width="220" />
                                             <ColumnDefinition Width="70" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="170" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" FontFamily="Consolas" />
@@ -212,7 +213,9 @@
 
                                         <TextBlock Grid.Column="2" Text="{Binding Unit}" VerticalAlignment="Center" Opacity="0.7" />
                                         <Button Grid.Column="3" Content="Zapisz" Command="{Binding WriteCommand}" IsEnabled="{Binding IsReadOnly, Converter={StaticResource InverseBool}}" />
-                                        <TextBlock Grid.Column="4" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.6"
+                                        <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" FontFamily="Consolas" Opacity="0.8"
+                                                   Visibility="{Binding IsUnixDate, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0" />
+                                        <TextBlock Grid.Column="5" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.6"
                                                    TextTrimming="CharacterEllipsis" Margin="8,0,0,0" />
                                     </Grid>
                                 </Border>
@@ -250,6 +253,95 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+            </DockPanel>
+        </TabItem>
+
+        <!-- ===================== Kalibracja ===================== -->
+        <TabItem Header="Kalibracja" Visibility="{Binding CanUseCalPoint, Converter={StaticResource BoolToVis}}">
+            <DockPanel Margin="8">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="Odblokuj CAL_LOCK" Command="{Binding UnlockCalLockCommand}" />
+                    <Button Content="Zablokuj i zapisz (SAVE_CONFIG)" Command="{Binding LockAndSaveCalibrationCommand}" />
+                    <TextBlock Text="Dwa punkty (A, B): wpisz wskazanie wzorca w jednostce toru, odczekaj aż odczyt się ustabilizuje, zmierz."
+                               Opacity="0.7" VerticalAlignment="Center" Margin="16,0,0,0" TextWrapping="Wrap" />
+                </StackPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <GroupBox Header="Podpowiedzi punktów (ADR 0006 węzła) — wskazania zasilacza się nie używa">
+                            <TextBlock FontFamily="Consolas" TextWrapping="Wrap">
+                                <Run Text="napięcie — multimetr na katodzie D7 (V_zas): punkt A 9 V, punkt B 24 V, sprawdzenie 12 V" />
+                                <LineBreak />
+                                <Run Text="prąd — multimetr szeregowo, 12 V: punkt A bez obciążenia, punkt B 150 Ω na 3,3 V z J2, sprawdzenie 24 V" />
+                            </TextBlock>
+                        </GroupBox>
+                        <ItemsControl ItemsSource="{Binding CalibrationChannels}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <GroupBox Header="{Binding Label}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding LiveValueText, StringFormat='Bieżący odczyt: {0}'}" FontFamily="Consolas" Margin="0,0,0,6" />
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="60" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="Punkt A:" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="1" Text="{Binding ReferenceAText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                                                <Button Grid.Column="2" Content="Zmierz A" Command="{Binding MeasureACommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding ResultAText}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap" FontFamily="Consolas" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="60" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="Punkt B:" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="1" Text="{Binding ReferenceBText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                                                <Button Grid.Column="2" Content="Zmierz B" Command="{Binding MeasureBCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding ResultBText}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap" FontFamily="Consolas" />
+                                            </Grid>
+                                            <TextBlock Margin="0,0,0,6" FontFamily="Consolas" Opacity="0.85">
+                                                <Run Text="{Binding C0Row.Name, Mode=OneWay}" /><Run Text=" = " />
+                                                <Run Text="{Binding C0Row.NumericText, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding C0Row.Unit, Mode=OneWay}" />
+                                                <Run Text="   " />
+                                                <Run Text="{Binding C1Row.Name, Mode=OneWay}" /><Run Text=" = " />
+                                                <Run Text="{Binding C1Row.NumericText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="Weryfikacja:" VerticalAlignment="Center" />
+                                                <TextBox Grid.Column="1" Text="{Binding VerifyReferenceText, UpdateSourceTrigger=PropertyChanged}" />
+                                                <Button Grid.Column="2" Content="Kopiuj protokół" Command="{Binding DataContext.CopyCalibrationProtocolCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding VerifyText}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap" FontFamily="Consolas" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </GroupBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <GroupBox Header="Sprawdzenie dodatkowe: VDDA wobec multimetru (bez CAL_POINT — VDDA nie jest torem kalibrowanym)">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="140" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding VddaLiveValue, StringFormat='Bieżący odczyt: {0:F4} V'}" VerticalAlignment="Center" FontFamily="Consolas" />
+                                <TextBox Grid.Column="1" Text="{Binding VddaVerifyReferenceText, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Grid.Column="2" Text="{Binding VddaVerifyText}" VerticalAlignment="Center" Margin="8,0,0,0" FontFamily="Consolas" />
+                            </Grid>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </TabItem>
 
