@@ -26,7 +26,10 @@ namespace CanSensorHub.Modules.CanGeigerProbe.Protocol;
 /// TIME_SYNC i ADDR_CONFLICT_DETECT (obie były od początku w device.yaml, więc <see
 /// cref="CanGeigerProbeCapabilities"/>.Mask i tutejsza obsługa już to pokrywały — zmienia się tylko
 /// CAPABILITIES *zgłaszane przez obraz*, nie kod Huba) oraz stroi taktowanie magistrali CAN (ADR 0009,
-/// bez wpływu na ramki).
+/// bez wpływu na ramki). Build 9/app-v0.1 build 10-11 (zgłoszenie
+/// 2026-12-15-CanGeigerProbe-obraz-build9.md): tryb „sam na magistrali” (ADR 0013 CanBusCommon, firmware-only,
+/// bez wpływu na ramki ani CAPABILITIES) i przejście na rewizję 2.3 CanBusCommon (opisy pól, <c>base_hash</c> —
+/// nie dotyczy kopii C#, patrz CHANGELOG CanBusCommon). Ramki, CAPABILITIES i parametry bez zmian.
 /// </summary>
 public static class CanGeigerProbeNodes
 {
@@ -45,10 +48,10 @@ public static class CanGeigerProbeNodes
 public static class CanGeigerProbeInfo
 {
     public const byte FwVersionMajor = 0;
-    public const byte FwVersionMinor = 0;
+    public const byte FwVersionMinor = 1;
     public const byte HwVersionMajor = 1;
     public const byte HwVersionMinor = 0;
-    public const ushort BuildRevision = 8;
+    public const ushort BuildRevision = 11;
 
     public const byte ProtocolVersion = 1;
     public const ushort DeviceType = 0x0004;
