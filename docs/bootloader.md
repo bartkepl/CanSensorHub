@@ -5,7 +5,7 @@ jest wspólne dla wszystkich modułów — protokół bootloadera należy do war
 wspólnej i jest identyczny na każdym węźle.
 
 Kontrakt komunikacyjny opisuje
-[dokumentacja wspólnej bazy](https://github.com/bartkepl/CanBusCommon/blob/main/bootloader/README.md).
+[dokumentacja wspólnej bazy](https://github.com/bartkepl/CanBusCommon/blob/main/docs/bootloader.md).
 
 ## Przebieg
 
@@ -78,7 +78,7 @@ aktualizacji nie wykonuje. Węzeł pozostaje zatem odzyskiwalny na każdym etapi
 także w obudowie zalanej.
 
 Procedurę dla modułu bez dostępu do SWD opisuje
-[`UPDATE_SEALED.md`](https://github.com/bartkepl/CanBusCommon/blob/main/docs/UPDATE_SEALED.md).
+[`UPDATE_SEALED.md`](https://github.com/bartkepl/CanBusCommon/blob/main/docs/platforms/st/stm32l4/UPDATE_SEALED.md).
 
 ## Ograniczenia
 
