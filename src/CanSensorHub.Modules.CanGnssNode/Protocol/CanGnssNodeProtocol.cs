@@ -27,6 +27,9 @@ namespace CanSensorHub.Modules.CanGnssNode.Protocol;
 /// nowego bitu CAPABILITIES — CAPABILITIES pozostaje 0x004237FF) i parametry GNSS_* 0x12/0x13/0x15/0x16/
 /// 0x1A-0x1F. Zakładka "Diagnostyka GNSS" (wykres nieba, wykres C/N0, panele wskaźników) czeka na wybór
 /// makiety GUI — tu wdrożona jest wyłącznie warstwa protokołu i surowy podgląd tekstowy w zakładce GNSS.
+/// Build 6/app-v0.4 build 7 (aktualizacja zgłoszenia o diagnostyce GNSS, 2026-12-15): tryb „sam na
+/// magistrali” (ADR 0013 CanBusCommon) i przejście na rewizję 2.3 CanBusCommon — oba firmware-only/
+/// dokumentacyjne, bez wpływu na format diagnostyki, parametry ani CAPABILITIES (nadal 0x004237FF).
 /// </summary>
 public static class CanGnssNodeNodes
 {
@@ -45,10 +48,10 @@ public static class CanGnssNodeNodes
 public static class CanGnssNodeInfo
 {
     public const byte FwVersionMajor = 0;
-    public const byte FwVersionMinor = 3;
+    public const byte FwVersionMinor = 4;
     public const byte HwVersionMajor = 1;
     public const byte HwVersionMinor = 0;
-    public const ushort BuildRevision = 5;
+    public const ushort BuildRevision = 7;
 
     /// <summary>Najniższy build, który zgłasza GET_GNSS_DIAG/GET_SATS/GET_GNSS_INFO (0x86-0x88) — brak osobnego bitu CAPABILITIES dla tej funkcji (zgłoszenie 2026-12-14-CanGnssNode-diagnostyka-gnss.md), więc bramkowanie idzie po BuildRevision z GET_INFO zamiast po Supports(...).</summary>
     public const ushort GnssDiagMinBuild = 5;
