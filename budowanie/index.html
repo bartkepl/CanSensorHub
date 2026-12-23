@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -55,7 +55,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1155,6 +1155,11 @@ zmian w kodzie powłoki — <a href="../adr/0001-narzedzia-jako-osobne-projekty/
 <td><code>tests/CanSensorHub.Metrology.Tests</code></td>
 <td>komendy SCPI sterowników 34401A i 34970A/34907A (sesja rejestrująca), statystyka, dopasowanie prostej, punkty, raport CSV</td>
 <td><code>net10.0</code></td>
+</tr>
+<tr>
+<td><code>tests/CanSensorHub.Modules.Mpswp.Tests</code></td>
+<td>rejestr parametrów i maska zdolności MPSWP, <code>CAL_POINT</code> (kolejność odmów, współczynniki, <code>CAL_DATE</code>), status rozszerzony — na magistrali symulowanej z symulatorem MPSWP</td>
+<td><code>net10.0-windows</code></td>
 </tr>
 <tr>
 <td><code>tests/CanSensorHub.Tools.MpccAfeCal.Tests</code></td>
