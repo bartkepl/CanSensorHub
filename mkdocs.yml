@@ -57,6 +57,7 @@ nav:
       - 0004 Współczynniki z odczytów skalibrowanych: adr/0004-wspolczynniki-z-odczytow-skalibrowanych.md
       - 0005 Sekwencja zapisu kalibracji: adr/0005-sekwencja-zapisu-kalibracji.md
       - 0006 Raport HTML i PDF: adr/0006-raport-html-pdf-przez-chromium.md
+      - 0007 Lokalny serwer MCP: adr/0007-lokalny-serwer-mcp.md
 
 markdown_extensions:
   - admonition
