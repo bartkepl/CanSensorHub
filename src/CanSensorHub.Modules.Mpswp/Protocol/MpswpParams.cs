@@ -13,6 +13,9 @@ namespace CanSensorHub.Modules.Mpswp.Protocol;
 /// </summary>
 public static class MpswpParams
 {
+    public const byte CalLockId = 0x09;
+    public const byte CalDateId = 0x0D;
+
     private static readonly ParamOption[] IrqModeOptions =
     [
         new(0, "Wyłączona"), new(1, "Przerwanie EXTI"), new(2, "Odpytywanie (polling)"),
@@ -44,10 +47,13 @@ public static class MpswpParams
         new() { Id = 0x08, Name = "IRQ_MODE", Type = ParamValueType.U8, Min = 0, Max = 2, Default = 1, Unit = "-", Group = "System",
             Description = "Obsługa przerwań czujników (PCF8574/STS31).", Control = ParamControlKind.ComboBox, Options = IrqModeOptions },
 
-        new() { Id = 0x09, Name = "CAL_LOCK", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 1, Unit = "0/1", Group = "System",
+        new() { Id = CalLockId, Name = "CAL_LOCK", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 1, Unit = "0/1", Group = "System",
             Description = "Blokada zapisu parametrów kalibracyjnych. 1 = zablokowane; próba zapisu zwraca ERR_READONLY. Parametry kalibracyjne określają metrologię węzła, więc blokada jest domyślnie włączona, a jej zdjęcie stanowi osobną, świadomą czynność.", Control = ParamControlKind.Checkbox },
         new() { Id = 0x0A, Name = "HEARTBEAT_PERIOD", Type = ParamValueType.U16, Min = 1000, Max = 60000, Default = 10000, Unit = "ms", Group = "System",
             Description = "Okres zdarzenia HEARTBEAT. Host uznaje węzeł za utracony po braku zdarzenia przez trzy okresy.", Control = ParamControlKind.Numeric },
+        new() { Id = CalDateId, Name = "CAL_DATE", Type = ParamValueType.U32, Min = 0, Max = uint.MaxValue, Default = 0, Unit = "s (UNIX)", Group = "Kalibracja torów (CAL_POINT)",
+            Description = "Czas ostatniej kalibracji torów. Wpisuje go węzeł przy punkcie B komendy CAL_POINT; 0 = brak daty (zegar węzła nie był ustawiony). Ręczna zmiana wymaga CAL_LOCK = 0.",
+            Control = ParamControlKind.Numeric, DisplayAsUnixDate = true, Calibration = true },
 
         new() { Id = 0x10, Name = "EN_HTU21D", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 1, Group = "Aktywacja czujników", Description = "Aktywacja HTU21D.", Control = ParamControlKind.Checkbox },
         new() { Id = 0x11, Name = "EN_SHT45", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 1, Group = "Aktywacja czujników", Description = "Aktywacja SHT45.", Control = ParamControlKind.Checkbox },
@@ -92,6 +98,11 @@ public static class MpswpParams
         .. PressCal(0x6B, 0x6C, 0x6D, "LPS25HB"),
         .. PressCal(0x6E, 0x6F, 0x70, "BME680"),
 
+        .. ChannelCal(0x71, 0x72, "TEMP", "po fuzji", 10.0, "°C", 3),
+        .. ChannelCal(0x73, 0x74, "HUM", "po fuzji", 20.0, "%RH", 3),
+        .. ChannelCal(0x75, 0x76, "PRESS", "po fuzji", 5000.0, "Pa", 1),
+        .. ChannelCal(0x77, 0x78, "MCU_TEMP", "po filtrze ADC", 10.0, "°C", 3),
+
         new() { Id = 0x80, Name = "AS_AFE_MODE", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 0, Group = "AS3935 (wyładowania)",
             Description = "Wzmocnienie AFE detektora wyładowań.", Control = ParamControlKind.ComboBox, Options = AfeModeOptions },
         new() { Id = 0x81, Name = "AS_NF_LEV", Type = ParamValueType.U8, Min = 0, Max = 7, Default = 2, Group = "AS3935 (wyładowania)",
@@ -111,23 +122,31 @@ public static class MpswpParams
             Control = ParamControlKind.Checkbox },
     ];
 
+    private static IEnumerable<ParamDescriptor> ChannelCal(byte c0, byte c1, string channel, string stage, double c0Limit, string unit, int c0Decimals) =>
+    [
+        new() { Id = c0, Name = $"CAL_{channel}_C0", Type = ParamValueType.F32, Min = -c0Limit, Max = c0Limit, Default = 0.0, Unit = unit, Group = "Kalibracja torów (CAL_POINT)",
+            Description = $"Tor {channel} ({stage}): c0 (przesunięcie). y = c1·x + c0.", Control = ParamControlKind.Numeric, DecimalPlaces = c0Decimals, Calibration = true },
+        new() { Id = c1, Name = $"CAL_{channel}_C1", Type = ParamValueType.F32, Min = 0.5, Max = 1.5, Default = 1.0, Unit = "-", Group = "Kalibracja torów (CAL_POINT)",
+            Description = $"Tor {channel} ({stage}): c1 (wzmocnienie).", Control = ParamControlKind.Numeric, DecimalPlaces = 4, Calibration = true },
+    ];
+
     private static IEnumerable<ParamDescriptor> TempCal(byte c0, byte c1, byte c2, string sensor) =>
     [
         new() { Id = c0, Name = $"CAL_{sensor}_C0", Type = ParamValueType.F32, Min = -50.0, Max = 50.0, Default = 0.0, Unit = "°C", Group = $"Kalibracja — {sensor}",
-            Description = $"{sensor}: c0 (przesunięcie). T_skor = c0 + c1·T + c2·T².", Control = ParamControlKind.Numeric, DecimalPlaces = 3 },
+            Description = $"{sensor}: c0 (przesunięcie). T_skor = c0 + c1·T + c2·T².", Control = ParamControlKind.Numeric, DecimalPlaces = 3, Calibration = true },
         new() { Id = c1, Name = $"CAL_{sensor}_C1", Type = ParamValueType.F32, Min = 0.5, Max = 1.5, Default = 1.0, Unit = "-", Group = $"Kalibracja — {sensor}",
-            Description = $"{sensor}: c1 (wzmocnienie).", Control = ParamControlKind.Numeric, DecimalPlaces = 4 },
+            Description = $"{sensor}: c1 (wzmocnienie).", Control = ParamControlKind.Numeric, DecimalPlaces = 4, Calibration = true },
         new() { Id = c2, Name = $"CAL_{sensor}_C2", Type = ParamValueType.F32, Min = -0.01, Max = 0.01, Default = 0.0, Unit = "1/°C", Group = $"Kalibracja — {sensor}",
-            Description = $"{sensor}: c2 (krzywizna).", Control = ParamControlKind.Numeric, DecimalPlaces = 5 },
+            Description = $"{sensor}: c2 (krzywizna).", Control = ParamControlKind.Numeric, DecimalPlaces = 5, Calibration = true },
     ];
 
     private static IEnumerable<ParamDescriptor> PressCal(byte c0, byte c1, byte c2, string sensor) =>
     [
         new() { Id = c0, Name = $"CAL_PRESS_{sensor}_C0", Type = ParamValueType.F32, Min = -50000.0, Max = 50000.0, Default = 0.0, Unit = "Pa", Group = $"Kalibracja ciśnienia — {sensor}",
-            Description = $"{sensor} ciśnienie: c0 (przesunięcie, Pa). P_skor = c0 + c1·P + c2·P².", Control = ParamControlKind.Numeric, DecimalPlaces = 1 },
+            Description = $"{sensor} ciśnienie: c0 (przesunięcie, Pa). P_skor = c0 + c1·P + c2·P².", Control = ParamControlKind.Numeric, DecimalPlaces = 1, Calibration = true },
         new() { Id = c1, Name = $"CAL_PRESS_{sensor}_C1", Type = ParamValueType.F32, Min = 0.5, Max = 1.5, Default = 1.0, Unit = "-", Group = $"Kalibracja ciśnienia — {sensor}",
-            Description = $"{sensor} ciśnienie: c1 (wzmocnienie).", Control = ParamControlKind.Numeric, DecimalPlaces = 4 },
+            Description = $"{sensor} ciśnienie: c1 (wzmocnienie).", Control = ParamControlKind.Numeric, DecimalPlaces = 4, Calibration = true },
         new() { Id = c2, Name = $"CAL_PRESS_{sensor}_C2", Type = ParamValueType.F32, Min = -0.001, Max = 0.001, Default = 0.0, Unit = "1/Pa", Group = $"Kalibracja ciśnienia — {sensor}",
-            Description = $"{sensor} ciśnienie: c2 (krzywizna; zwykle 0).", Control = ParamControlKind.Numeric, DecimalPlaces = 6 },
+            Description = $"{sensor} ciśnienie: c2 (krzywizna; zwykle 0).", Control = ParamControlKind.Numeric, DecimalPlaces = 6, Calibration = true },
     ];
 }

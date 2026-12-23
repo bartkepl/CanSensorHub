@@ -54,6 +54,8 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
         Client.SensorReadingsReceived += OnSensorReadings;
         Client.InfoReceived += OnInfo;
         Client.DeviceStatusReceived += OnDeviceStatus;
+        Client.StatusExtReceived += OnStatusExt;
+        Client.CalPointReceived += OnCalPointResult;
         Client.TimeReceived += OnTime;
         Client.AntennaCalibrated += OnAntennaCalibrated;
         Client.SensorRangeChanged += OnSensorRangeChanged;
@@ -66,6 +68,7 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
         AirSeries = allSeries.Where(s => s.Target == ChartTarget.Air).ToList();
         InitDashboard();
         InitParams();
+        InitCalibration();
         InitSensors();
         InitStatusFlags();
 
@@ -97,6 +100,8 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
     [ObservableProperty] private string _deviceTypeText = "—";
     [ObservableProperty] private string _capabilitiesText = "—";
     [ObservableProperty] private bool _hasCommonProfileInfo;
+    [ObservableProperty] private bool _canUseStatusExt;
+    [ObservableProperty] private bool _canUseCalPoint;
     /// <summary>Non-empty when the connected device's FwMajor.FwMinor is newer than <see cref="MpswpInfo"/> — this app's protocol port may be reading some changed command wrong. Empty string = no warning (also doubles as its own Visibility source via <see cref="HasFirmwareCompatWarning"/>).</summary>
     [ObservableProperty] private string _firmwareCompatWarning = "";
 
@@ -197,6 +202,14 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
             CapabilitiesText = info.Capabilities is { } caps
                 ? $"0x{caps:X8}   {DeviceCapabilityNames.Describe(caps)}"
                 : "—";
+
+            var statusExtWasUnavailable = !CanUseStatusExt;
+            CanUseStatusExt = info.Supports(DeviceCapability.StatusExt);
+            if (statusExtWasUnavailable && CanUseStatusExt) _ = Client.GetStatusExtAsync();
+
+            var calPointWasUnavailable = !CanUseCalPoint;
+            CanUseCalPoint = info.Supports(DeviceCapability.CalPoint);
+            if (calPointWasUnavailable && CanUseCalPoint) _ = ReadCalibrationState();
         }
 
         FirmwareCompatWarning = BuildCompatWarning(info, protoMismatch, fwMajorMismatch, deviceTypeMismatch);
@@ -279,6 +292,13 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
             tile.LastUpdate = DateTimeOffset.Now;
         }
         if (t.Valid) RaiseChartSample(AverageSeriesKey(channel), tile.Value);
+
+        // Id kanałów TEMP/HUM/PRESS są równe id wielkości.
+        if (_calByQuantity.TryGetValue((MpswpQuantity)t.Channel, out var calRow))
+        {
+            calRow.LiveValueValid = t.Valid;
+            if (t.Valid) calRow.LiveValue = tile.Value;
+        }
     }
 
     [RelayCommand]
@@ -562,6 +582,124 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
         {
             AntennaStatusText = $"Kalibracja nie ruszyła: {r.Status}";
         }
+        else if (r.Opcode == (byte)MpswpReqOp.SetTime && r.Status == StatusCode.Ok)
+        {
+            _nodeTimeKnown = true;
+        }
+        else if (r.Opcode == (byte)MpswpReqOp.SaveConfig && r.Status == StatusCode.Ok)
+        {
+            IsCalibrationUnsaved = false;
+        }
+    }
+
+    #endregion
+
+    #region Kalibracja torów (CAL_POINT, CAL_DATE)
+
+    public ObservableCollection<CalPointChannelVm> CalibrationChannels { get; } = [];
+    private readonly Dictionary<MpswpQuantity, CalPointChannelVm> _calByQuantity = [];
+
+    /// <summary>Współczynniki z punktu B są w RAM węzła i przepadną po restarcie bez SAVE_CONFIG.</summary>
+    [ObservableProperty] private bool _isCalibrationUnsaved;
+
+    // Czas węzła ustawiony od jego startu (SET_TIME albo SET_TIME_SYNC) — bez tego CAL_DATE = 0.
+    private bool _nodeTimeKnown;
+
+    private void InitCalibration()
+    {
+        foreach (var (quantity, (c0Id, c1Id)) in MpswpTables.CalibrationChannels)
+        {
+            var info = MpswpTables.Quantities[quantity];
+            var row = new CalPointChannelVm(info.Label, info.Unit, info.Scale, _paramById[c0Id], _paramById[c1Id],
+                (point, reference) => SendCalPoint(quantity, point, reference));
+            _calByQuantity[quantity] = row;
+            CalibrationChannels.Add(row);
+        }
+    }
+
+    private async Task<bool> SendCalPoint(MpswpQuantity quantity, CalPointKind point, int reference)
+    {
+        if (point == CalPointKind.B && !_nodeTimeKnown)
+        {
+            var answer = MessageBox.Show(
+                "Zegar węzła prawdopodobnie nie był ustawiony od jego startu, więc data kalibracji (CAL_DATE) byłaby pusta.\n\n" +
+                "Ustawić zegar węzła z PC (UTC) przed pomiarem punktu B?\n\nNie = zmierz bez daty.",
+                "Data kalibracji", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel) return false;
+            if (answer == MessageBoxResult.Yes)
+            {
+                // Węzeł przelicza RTC na CAL_DATE jako UTC, tak samo jak zapisuje go z SET_TIME_SYNC.
+                var utc = DateTime.UtcNow;
+                await Client.SetTimeAsync(utc.Second, utc.Minute, utc.Hour, utc.Day, utc.Month, utc.Year, (int)utc.DayOfWeek + 1);
+            }
+        }
+        await Client.CalPointAsync(quantity, point, reference);
+        return true;
+    }
+
+    private void OnCalPointResult(object? sender, (MpswpQuantity Quantity, StatusCode Status, CalPointResult Result) e)
+    {
+        if (!_calByQuantity.TryGetValue(e.Quantity, out var row)) return;
+        row.ApplyResult(e.Status, e.Result);
+        if (e.Status != StatusCode.Ok || row.LastRequestedPoint != CalPointKind.B) return;
+
+        IsCalibrationUnsaved = true;
+        _ = Client.ReadParamAsync(row.C0Row.Descriptor.Id);
+        _ = Client.ReadParamAsync(row.C1Row.Descriptor.Id);
+        _ = Client.ReadParamAsync(MpswpParams.CalDateId);
+        if (e.Quantity == MpswpQuantity.McuTemp) _ = Client.ReadSensorAsync(MpswpSensor.Mcu);
+    }
+
+    private async Task ReadCalibrationState()
+    {
+        await Client.ReadParamAsync(MpswpParams.CalLockId);
+        await Client.ReadParamAsync(MpswpParams.CalDateId);
+        foreach (var row in CalibrationChannels)
+        {
+            await Client.ReadParamAsync(row.C0Row.Descriptor.Id);
+            await Client.ReadParamAsync(row.C1Row.Descriptor.Id);
+            await Task.Delay(10);
+        }
+        await Client.ReadSensorAsync(MpswpSensor.Mcu);
+    }
+
+    /// <summary>MCU_TEMP nie ma kanału telemetrii — bieżący odczyt pochodzi z READ_SENSOR.</summary>
+    [RelayCommand] private Task ReadMcuTemp() => Client.ReadSensorAsync(MpswpSensor.Mcu);
+
+    [RelayCommand]
+    private async Task UnlockCalLock()
+    {
+        if (MessageBox.Show("Odblokować zapis parametrów kalibracyjnych (CAL_LOCK = 0)?", "CAL_LOCK",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        await SetCalLock(0);
+    }
+
+    [RelayCommand]
+    private async Task LockAndSaveCalibration()
+    {
+        await SetCalLock(1);
+        await Client.SaveConfigAsync();
+    }
+
+    private async Task SetCalLock(double value)
+    {
+        await WriteParamAsync(_paramById[MpswpParams.CalLockId].Descriptor, value);
+        await Client.ReadParamAsync(MpswpParams.CalLockId);
+    }
+
+    [RelayCommand]
+    private void CopyCalibrationProtocol(CalPointChannelVm? row)
+    {
+        if (row is null) return;
+        Clipboard.SetText(
+            $"# Protokół kalibracji — {InstanceName} ({row.Label})\n" +
+            $"Data: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}\n" +
+            $"Węzeł: fw {FwVersionText}, build {BuildRevisionText}, UID {UidText}\n\n" +
+            $"Punkt A — wzorzec: {row.ReferenceAText} {row.Unit} — wynik: {row.ResultAText}\n" +
+            $"Punkt B — wzorzec: {row.ReferenceBText} {row.Unit} — wynik: {row.ResultBText}\n\n" +
+            $"Współczynniki: {row.C0Row.Name} = {row.C0Row.NumericText} {row.C0Row.Unit}, {row.C1Row.Name} = {row.C1Row.NumericText}\n" +
+            $"CAL_DATE: {_paramById[MpswpParams.CalDateId].DateText}\n\n" +
+            $"Weryfikacja — wzorzec: {row.VerifyReferenceText} {row.Unit} — {row.VerifyText}\n");
     }
 
     #endregion
@@ -625,6 +763,13 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
         if (_sensorRows.TryGetValue((byte)e.Sensor, out var row))
             row.ApplyReadings(e.Readings);
 
+        if (e.Sensor == MpswpSensor.Mcu && _calByQuantity.TryGetValue(MpswpQuantity.McuTemp, out var calRow))
+        {
+            var mcuTemp = e.Readings.FirstOrDefault(r => r.Quantity == MpswpQuantity.McuTemp);
+            calRow.LiveValueValid = mcuTemp is { IsRejected: false };
+            if (mcuTemp is { IsRejected: false }) calRow.LiveValue = mcuTemp.Value;
+        }
+
         foreach (var reading in e.Readings)
         {
             if (reading.IsRejected) continue; // poza LTL/UTL — nie zniekształcaj wykresu odrzuconą wartością
@@ -660,6 +805,9 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
 
     public ObservableCollection<FlagIndicatorVm> SysFlagIndicators { get; } = [];
     public ObservableCollection<FlagIndicatorVm> ErrFlagIndicators { get; } = [];
+    public ObservableCollection<FlagIndicatorVm> Err2FlagIndicators { get; } = [];
+    [ObservableProperty] private string _statusExtText = "brak danych (wyślij GET_STATUS_EXT)";
+    [ObservableProperty] private string _timeSyncText = "brak HEARTBEAT";
     [ObservableProperty] private bool _isCritical;
     [ObservableProperty] private int _healthySensorCount;
 
@@ -675,9 +823,43 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
             if (f == DeviceErrFlags.None) continue;
             ErrFlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeErrFlag(f), IsDanger = true });
         }
+        foreach (var f in Enum.GetValues<DeviceErr2Flags>())
+        {
+            if (f == DeviceErr2Flags.None) continue;
+            // CalLocked to stan zalecany, nie usterka.
+            Err2FlagIndicators.Add(new FlagIndicatorVm { Name = f.ToString(), Description = DescribeErr2Flag(f), IsDanger = f != DeviceErr2Flags.CalLocked });
+        }
     }
 
-    [RelayCommand] private Task RefreshStatus() => Client.GetStatusAsync();
+    [RelayCommand]
+    private async Task RefreshStatus()
+    {
+        await Client.GetStatusAsync();
+        if (CanUseStatusExt) await Client.GetStatusExtAsync();
+    }
+
+    private void OnStatusExt(object? sender, (DeviceStatusExt Status, bool HasTimeFields) e)
+    {
+        var ext = e.Status;
+        foreach (var ind in Err2FlagIndicators)
+            ind.IsSet = ext.Err2Flags.HasFlag(Enum.Parse<DeviceErr2Flags>(ind.Name));
+
+        if (e.HasTimeFields && !ext.HasNoTimeSource) _nodeTimeKnown = true;
+        var time = !e.HasTimeFields ? "węzeł nie zgłasza (firmware 3.x)"
+            : ext.HasNoTimeSource ? "brak synchronizacji od startu"
+            : $"{(ext.TimeSourceIsHost ? "host (0xFE)" : $"węzeł 0x{ext.TimeSource:X2}")}, {(ext.TimeAgeS == 0xFFFF ? "wiek nieznany" : $"{ext.TimeAgeS} s temu")}";
+        StatusExtText = $"uptime {ext.UptimeS} s · start #{ext.BootCount} · ostatnia usterka CPU: {ext.LastFaultCode} · " +
+                        $"POST: {DescribeBitmap(ext.PostMask, PostMaskBits, "OK")}\nźródło czasu: {time}";
+    }
+
+    private static string DescribeErr2Flag(DeviceErr2Flags f) => f switch
+    {
+        DeviceErr2Flags.AddrConflict => "Wykryto inny węzeł o tym samym adresie",
+        DeviceErr2Flags.CalLocked => "Parametry kalibracyjne zablokowane (CAL_LOCK = 1)",
+        DeviceErr2Flags.TimeUnsynced => "Od startu węzła nie przyjęto SET_TIME_SYNC (samo SET_TIME nie kasuje tej flagi)",
+        DeviceErr2Flags.ResetLoop => "Wykryto pętlę resetów",
+        _ => "",
+    };
 
     [RelayCommand]
     private async Task ResetDevice()
@@ -771,6 +953,17 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
             var energy = e.Data[1] | (e.Data[2] << 8) | (e.Data[3] << 16);
             LightningStrikeReceived?.Invoke(this, (distanceKm, energy));
         }
+        else if (e.Code == (byte)MpswpEventCode.Boot)
+        {
+            _nodeTimeKnown = false;
+            IsCalibrationUnsaved = false;
+        }
+        else if (e.Code == (byte)MpswpEventCode.Heartbeat && e.Data.Length >= 7)
+        {
+            var synced = (e.Data[6] & HeartbeatTimeSynced) != 0;
+            if (synced) _nodeTimeKnown = true;
+            TimeSyncText = synced ? "TIME_SYNCED — zegar zsynchronizowany" : "zegar niezsynchronizowany";
+        }
 
         AppendEventRow(source, code, e.Data, string.Join(' ', e.Data.Select(b => b.ToString("X2"))));
     }
@@ -783,8 +976,27 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
 
     private void AppendEventRow(string source, string code, string dataHex) => AppendEventRow(source, code, [], dataHex);
 
+    private const byte HeartbeatTimeSynced = 1 << 5;
+
+    private static readonly (int Bit, string Name)[] PostMaskBits = [(0, "RAM"), (1, "FLASH"), (2, "CPU"), (3, "CLOCK")];
+
+    private static readonly (int Bit, string Name)[] HeartbeatFlagBits =
+    [
+        (0, "LSE"), (1, "VDD_LOW"), (2, "STACK_LOW"), (3, "RESET_LOOP"), (4, "SELFTEST"), (5, "TIME_SYNCED"),
+    ];
+
+    private static string DescribeBitmap(byte value, (int Bit, string Name)[] bits, string noneLabel)
+    {
+        var names = bits.Where(b => (value & (1 << b.Bit)) != 0).Select(b => b.Name).ToList();
+        return names.Count == 0 ? noneLabel : string.Join(" + ", names);
+    }
+
     private static string DescribeEvent(string code, byte[] data) => code switch
     {
+        nameof(MpswpEventCode.Heartbeat) when data.Length >= 7 =>
+            $"Diagnostyka cykliczna — flagi: {DescribeBitmap(data[6], HeartbeatFlagBits, "brak")}",
+        nameof(MpswpEventCode.ConfigChanged) when data.Length >= 1 =>
+            $"Zmieniono parametr {MpswpParams.All.FirstOrDefault(p => p.Id == data[0])?.Name ?? $"0x{data[0]:X2}"}",
         nameof(MpswpEventCode.Boot) => "Start węzła",
         nameof(MpswpEventCode.Lightning) when data.Length >= 4 =>
             $"Wykryto wyładowanie — dystans {data[0]} km, energia {data[1] | (data[2] << 8) | (data[3] << 16)}",

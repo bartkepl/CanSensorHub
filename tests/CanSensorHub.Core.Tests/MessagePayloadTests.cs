@@ -173,6 +173,16 @@ public class DeviceStatusReportTests
     }
 }
 
+public class ParamCodecTests
+{
+    [Theory]
+    [InlineData(ParamValueType.U32, 1798027342)]
+    [InlineData(ParamValueType.U32, uint.MaxValue)]
+    [InlineData(ParamValueType.I32, -1798027343)]
+    public void Liczby_32_bitowe_przechodza_bez_utraty_precyzji(ParamValueType type, double value) =>
+        Assert.Equal(value, ParamCodec.Decode(type, ParamCodec.Encode(type, value)));
+}
+
 /// <summary>
 /// CAL_POINT (common_practice_opcode 0x23, CanBusCommon ADR 0010) jest komendą RESPONSE, nie STREAM —
 /// SPREAD jest opcjonalny i leży na końcu układu, więc węzeł starszy od rewizji odpowie samym X (4 B).

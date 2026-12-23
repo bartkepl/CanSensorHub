@@ -79,7 +79,8 @@ public static class ParamCodec
         if (data.Length < size) return 0;
         return type switch
         {
-            ParamValueType.U8 => data[0],
+            // Rzutowanie jest konieczne: bez niego typem całego wyrażenia jest float i u32/i32 tracą precyzję.
+            ParamValueType.U8 => (double)data[0],
             ParamValueType.U16 => BitConverter.ToUInt16(data),
             ParamValueType.U32 => BitConverter.ToUInt32(data),
             ParamValueType.I16 => BitConverter.ToInt16(data),

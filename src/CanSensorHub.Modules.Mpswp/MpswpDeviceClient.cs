@@ -78,6 +78,9 @@ public sealed class MpswpDeviceClient : IDisposable
     public event EventHandler<(MpswpSensor Sensor, IReadOnlyList<MpswpSensorReading> Readings)>? SensorReadingsReceived;
     public event EventHandler<MpswpDeviceInfo>? InfoReceived;
     public event EventHandler<DeviceStatusReport>? DeviceStatusReceived;
+    /// <summary>GET_STATUS_EXT. HasTimeFields = false dla odpowiedzi 10 B (firmware 3.x), która nie niesie TIME_SOURCE/TIME_AGE_S.</summary>
+    public event EventHandler<(DeviceStatusExt Status, bool HasTimeFields)>? StatusExtReceived;
+    public event EventHandler<(MpswpQuantity Quantity, StatusCode Status, CalPointResult Result)>? CalPointReceived;
     public event EventHandler<MpswpRtcTime>? TimeReceived;
     public event EventHandler<MpswpCalibResult>? AntennaCalibrated;
     public event EventHandler<MpswpRangeEvent>? SensorRangeChanged;
@@ -153,6 +156,11 @@ public sealed class MpswpDeviceClient : IDisposable
         {
             TimeReceived?.Invoke(this, ParseTime(r.Data));
         }
+        else if (r.Opcode == (byte)MpswpReqOp.CalPoint && Enum.IsDefined(typeof(MpswpQuantity), r.Arg))
+        {
+            var result = r.Status == StatusCode.Ok ? CalPointResult.Parse(r.Data) : default;
+            CalPointReceived?.Invoke(this, ((MpswpQuantity)r.Arg, r.Status, result));
+        }
         ResponseReceived?.Invoke(this, r);
     }
 
@@ -214,6 +222,10 @@ public sealed class MpswpDeviceClient : IDisposable
             if (Enum.IsDefined(typeof(MpswpSensor), seg.Arg))
                 SensorReadingsReceived?.Invoke(this, ((MpswpSensor)seg.Arg, readings));
         }
+        else if (seg.Obj == (byte)MpswpReqOp.GetStatusExt && data.Length >= 10)
+        {
+            StatusExtReceived?.Invoke(this, (DeviceStatusExt.Parse(data), data.Length >= 13));
+        }
         else if (seg.Obj == (byte)MpswpReqOp.GetInfo && data.Length >= DeviceIdentity.Length4B)
         {
             // Dekodowanie ramki identyfikacyjnej należy do warstwy wspólnej: układ pól [0:20] jest
@@ -244,6 +256,9 @@ public sealed class MpswpDeviceClient : IDisposable
         Send(MpswpReqOp.LoadDefaults, data: new byte[] { CommandGuard.LoadDefaults }, ct: ct);
     public Task GetTimeAsync(CancellationToken ct = default) => Send(MpswpReqOp.GetTime, ct: ct);
     public Task GetStatusAsync(CancellationToken ct = default) => Send(MpswpReqOp.GetStatus, ct: ct);
+    public Task GetStatusExtAsync(CancellationToken ct = default) => Send(MpswpReqOp.GetStatusExt, ct: ct);
+    public Task CalPointAsync(MpswpQuantity quantity, CalPointKind point, int reference, CancellationToken ct = default) =>
+        Send(MpswpReqOp.CalPoint, (byte)quantity, CalPointCodec.BuildRequest(point, reference), ct);
     public Task ResetAsync(CancellationToken ct = default) =>
         Send(MpswpReqOp.Reset, data: new byte[] { CommandGuard.Reset }, ct: ct);
     public Task EnterBootloaderAsync(CancellationToken ct = default) =>

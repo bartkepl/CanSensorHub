@@ -15,11 +15,24 @@ public sealed class MpswpSimulator : IDisposable
     private readonly byte _node;
     private readonly Timer _timer;
     private readonly Dictionary<byte, double> _params;
-    private readonly DateTime _start = DateTime.UtcNow;
+    private readonly TimeProvider _time;
+    private readonly DateTimeOffset _start;
+    private readonly Dictionary<MpswpQuantity, (double Ref, double X, DateTimeOffset At)> _calPointA = [];
     private byte _seq;
+    private bool _rtcSet;
+    private byte _timeSource = 0xFF;
+    private DateTimeOffset _lastSync;
 
-    public MpswpSimulator(SimulatedCanBus bus, byte node)
+    // Odpowiedniki stałych silnika wsc_cal i sekcji time_sync warstwy wspólnej.
+    private const int CalWindowCycles = 10;
+    private const double CalMinSpanRel = 0.05;
+    private static readonly TimeSpan CalPairExpiry = TimeSpan.FromSeconds(600);
+    private const double TimeSyncValidS = 3600;
+
+    public MpswpSimulator(SimulatedCanBus bus, byte node, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
+        _start = _time.GetUtcNow();
         _node = node;
         _params = MpswpParams.All.ToDictionary(p => p.Id, p => p.Default);
         _ep = bus.CreateEndpoint($"MPSWP (symulator) NODE=0x{node:X2}");
@@ -28,7 +41,25 @@ public sealed class MpswpSimulator : IDisposable
         SendEvent(MpswpEventSource.System, MpswpEventCode.Boot, [0x00, MpswpInfo.ProtocolVersion, MpswpInfo.FwVersionMajor, MpswpInfo.FwVersionMinor, 0x01, 0x00]);
     }
 
-    private double T => (DateTime.UtcNow - _start).TotalSeconds;
+    private double T => (_time.GetUtcNow() - _start).TotalSeconds;
+
+    private double SyncAgeS => _timeSource == 0xFF ? double.PositiveInfinity : (_time.GetUtcNow() - _lastSync).TotalSeconds;
+
+    /// <summary>Wartość toru bez korekcji CAL_POINT, w jednostce fizycznej.</summary>
+    private static double Nominal(MpswpQuantity q, double t) => q switch
+    {
+        MpswpQuantity.Temp => 22.0 + 3.0 * Math.Sin(t / 30.0),
+        MpswpQuantity.Hum => 50.0 + 15.0 * Math.Sin(t / 45.0 + 1.0),
+        MpswpQuantity.Press => 101325 + 200 * Math.Sin(t / 90.0),
+        MpswpQuantity.McuTemp => 30.0 + 2.0 * Math.Sin(t / 35.0),
+        _ => throw new ArgumentOutOfRangeException(nameof(q)),
+    };
+
+    private double Calibrated(MpswpQuantity q)
+    {
+        var (c0, c1) = MpswpTables.CalibrationChannels[q];
+        return _params[c1] * Nominal(q, T) + _params[c0];
+    }
 
     private void OnTick(object? state)
     {
@@ -40,9 +71,9 @@ public sealed class MpswpSimulator : IDisposable
             Send(EnvelopeCodec.BuildTelemetry(_node, (byte)ch, payload));
         }
 
-        Emit(MpswpChannel.Temp, 22.0 + 3.0 * Math.Sin(T / 30.0));
-        Emit(MpswpChannel.Hum, 50.0 + 15.0 * Math.Sin(T / 45.0 + 1.0));
-        Emit(MpswpChannel.Press, 101325 + 200 * Math.Sin(T / 90.0));
+        Emit(MpswpChannel.Temp, Calibrated(MpswpQuantity.Temp));
+        Emit(MpswpChannel.Hum, Calibrated(MpswpQuantity.Hum));
+        Emit(MpswpChannel.Press, Calibrated(MpswpQuantity.Press));
         Emit(MpswpChannel.VocIndex, 100 + 30 * Math.Sin(T / 20.0));
         Emit(MpswpChannel.NoxIndex, 3 + 2 * Math.Sin(T / 25.0));
         Emit(MpswpChannel.Iaq, 50 + 20 * Math.Sin(T / 33.0));
@@ -50,7 +81,7 @@ public sealed class MpswpSimulator : IDisposable
 
         if (((int)T) % 10 == 0)
             SendEvent(MpswpEventSource.System, MpswpEventCode.Heartbeat,
-                [.. BitConverter.GetBytes((ushort)T), 0x00, 0x00, 0x00, 0x0B, 0x01]);
+                [.. BitConverter.GetBytes((ushort)T), 0x00, 0x00, 0x00, 0x0B, (byte)(SyncAgeS < TimeSyncValidS ? 0x21 : 0x01)]);
     }
 
     private void OnFrame(object? sender, CanFrameReceivedEventArgs e)
@@ -78,6 +109,7 @@ public sealed class MpswpSimulator : IDisposable
             case MpswpReqOp.WriteParam:
                 var wpd = FindParam(arg);
                 if (wpd is null) { Respond(op, arg, StatusCode.ErrBadParam); break; }
+                if (wpd.Calibration && _params[MpswpParams.CalLockId] != 0) { Respond(op, arg, StatusCode.ErrReadonly); break; }
                 var value = ParamCodec.Decode(wpd.Type, data);
                 if (value < wpd.Min || value > wpd.Max) { Respond(op, arg, StatusCode.ErrOutOfRange); break; }
                 _params[arg] = value;
@@ -94,6 +126,7 @@ public sealed class MpswpSimulator : IDisposable
                 break;
             case MpswpReqOp.LoadDefaults:
                 foreach (var p in MpswpParams.All) _params[p.Id] = p.Default;
+                _calPointA.Clear();
                 RespondOk(op, arg);
                 break;
             case MpswpReqOp.GetTime:
@@ -101,7 +134,18 @@ public sealed class MpswpSimulator : IDisposable
                 RespondOk(op, arg, [(byte)now.Second, (byte)now.Minute, (byte)now.Hour, (byte)now.Day, (byte)now.Month, (byte)(now.Year % 100), (byte)((int)now.DayOfWeek + 1)]);
                 break;
             case MpswpReqOp.SetTime:
+                _rtcSet = true;
                 RespondOk(op, arg);
+                break;
+            case MpswpReqOp.SetTimeSync:
+                _timeSource = arg;
+                _lastSync = _time.GetUtcNow();
+                break;
+            case MpswpReqOp.GetStatusExt:
+                SendStream(op, arg, BuildStatusExtPayload());
+                break;
+            case MpswpReqOp.CalPoint:
+                HandleCalPoint(arg, data);
                 break;
             case MpswpReqOp.GetStatus:
                 RespondOk(op, arg, [0xFF, 0x00, 0x0F, 0xFF, 0x00, 0x00, 0x0B]);
@@ -130,6 +174,73 @@ public sealed class MpswpSimulator : IDisposable
                 });
                 break;
         }
+    }
+
+    /// <summary>Kolejność odmów i obliczenia jak w silniku wsc_cal: BAD_PARAM → READONLY → NOT_READY → OUT_OF_RANGE.</summary>
+    private void HandleCalPoint(byte arg, byte[] data)
+    {
+        const MpswpReqOp op = MpswpReqOp.CalPoint;
+        var qty = (MpswpQuantity)arg;
+        if (!MpswpTables.CalibrationChannels.TryGetValue(qty, out var ids) || data.Length != 5 || data[0] > 1)
+        {
+            Respond(op, arg, StatusCode.ErrBadParam);
+            return;
+        }
+        if (_params[MpswpParams.CalLockId] != 0) { Respond(op, arg, StatusCode.ErrReadonly); return; }
+
+        var cycleS = _params[0x03] / 1000.0;
+        if (T < CalWindowCycles * cycleS) { Respond(op, arg, StatusCode.ErrNotReady); return; }
+
+        var scale = MpswpTables.Quantities[qty].Scale;
+        var window = Enumerable.Range(0, CalWindowCycles).Select(i => Nominal(qty, T - i * cycleS) / scale).ToList();
+        var x = window.Average();
+        double reference = BitConverter.ToInt32(data, 1);
+        var now = _time.GetUtcNow();
+
+        if (data[0] == (byte)CalPointKind.A)
+        {
+            _calPointA[qty] = (reference, x, now);
+            RespondCalPoint(arg, x, window);
+            return;
+        }
+
+        if (!_calPointA.TryGetValue(qty, out var a) || now - a.At > CalPairExpiry) { Respond(op, arg, StatusCode.ErrNotReady); return; }
+
+        var dx = x - a.X;
+        var c1 = dx == 0 ? double.NaN : (reference - a.Ref) / dx;
+        var c0 = (a.Ref - c1 * a.X) * scale;
+        if (Math.Abs(dx) < CalMinSpanRel * Math.Max(Math.Abs(x), Math.Abs(a.X)) || Math.Abs(dx) < 1.0 ||
+            !InRange(ids.C1, c1) || !InRange(ids.C0, c0))
+        {
+            Respond(op, arg, StatusCode.ErrOutOfRange);
+            return;
+        }
+
+        _params[ids.C1] = c1;
+        _params[ids.C0] = c0;
+        _params[MpswpParams.CalDateId] = _rtcSet || _timeSource != 0xFF ? now.ToUnixTimeSeconds() : 0;
+        _calPointA.Remove(qty);
+        RespondCalPoint(arg, x, window);
+        foreach (var id in new[] { ids.C1, ids.C0, MpswpParams.CalDateId })
+            SendEvent(MpswpEventSource.System, MpswpEventCode.ConfigChanged, [id, 0x00]);
+    }
+
+    private bool InRange(byte paramId, double value) => FindParam(paramId) is { } p && value >= p.Min && value <= p.Max;
+
+    private void RespondCalPoint(byte arg, double x, IReadOnlyCollection<double> window) =>
+        RespondOk(MpswpReqOp.CalPoint, arg,
+            [.. BitConverter.GetBytes((int)Math.Round(x)), .. BitConverter.GetBytes((ushort)Math.Min(window.Max() - window.Min(), ushort.MaxValue))]);
+
+    private byte[] BuildStatusExtPayload()
+    {
+        var err2 = DeviceErr2Flags.None;
+        if (_params[MpswpParams.CalLockId] != 0) err2 |= DeviceErr2Flags.CalLocked;
+        if (_timeSource == 0xFF) err2 |= DeviceErr2Flags.TimeUnsynced;
+        return
+        [
+            0x00, (byte)err2, .. BitConverter.GetBytes((uint)T), .. BitConverter.GetBytes((ushort)1), 0x00, 0x00,
+            _timeSource, .. BitConverter.GetBytes((ushort)Math.Min(SyncAgeS, ushort.MaxValue)),
+        ];
     }
 
     private void HandleReadSensor(byte sensorArg)
@@ -181,7 +292,7 @@ public sealed class MpswpSimulator : IDisposable
                 Add(MpswpQuantity.Temp, 22.0 + 3.0 * Math.Sin(T / 30.0));
                 break;
             case MpswpSensor.Mcu:
-                Add(MpswpQuantity.McuTemp, 30.0 + 2.0 * Math.Sin(T / 35.0));
+                Add(MpswpQuantity.McuTemp, Calibrated(MpswpQuantity.McuTemp));
                 Add(MpswpQuantity.Vdda, 3.30);
                 Add(MpswpQuantity.Vbat, 3.05);
                 break;

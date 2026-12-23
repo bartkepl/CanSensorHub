@@ -63,6 +63,7 @@ dotnet test
 |---|---|---|
 | `tests/CanSensorHub.Core.Tests` | układ 29-bitowego identyfikatora, kody FUNC i statusu, ładunki telemetrii i statusu, składanie transferów segmentowanych, sumy kontrolne, parser obrazu firmware (`.bin`, Intel HEX), wykrywanie narzędzi | `net10.0` |
 | `tests/CanSensorHub.Metrology.Tests` | komendy SCPI sterowników 34401A i 34970A/34907A (sesja rejestrująca), statystyka, dopasowanie prostej, punkty, raport CSV | `net10.0` |
+| `tests/CanSensorHub.Modules.Mpswp.Tests` | rejestr parametrów i maska zdolności MPSWP, `CAL_POINT` (kolejność odmów, współczynniki, `CAL_DATE`), status rozszerzony — na magistrali symulowanej z symulatorem MPSWP | `net10.0-windows` |
 | `tests/CanSensorHub.Tools.MpccAfeCal.Tests` | złożenie współczynników, pełna kalibracja, zapis z `CAL_LOCK`, wycofanie, anulowanie — na magistrali symulowanej z symulatorem MPCC | `net10.0-windows` |
 
 ```powershell

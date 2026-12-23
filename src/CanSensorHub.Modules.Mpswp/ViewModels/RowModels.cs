@@ -59,6 +59,7 @@ public partial class ParamEditRowVm(ParamDescriptor descriptor, Func<ParamDescri
     /// <summary>Everything else: f32 calibration coefficients get decimals, integer types (periods, counts, weights...) show as plain whole numbers.</summary>
     public bool IsPlainNumeric => IsNumeric && !IsHex;
     private bool IsFloatType => Descriptor.Type == ParamValueType.F32;
+    public bool IsUnixDate => Descriptor.DisplayAsUnixDate;
 
     [ObservableProperty] private double _value = descriptor.Default;
     [ObservableProperty] private bool _hasPendingRead;
@@ -73,7 +74,12 @@ public partial class ParamEditRowVm(ParamDescriptor descriptor, Func<ParamDescri
         OnPropertyChanged(nameof(ComboValue));
         OnPropertyChanged(nameof(NumericText));
         OnPropertyChanged(nameof(HexText));
+        OnPropertyChanged(nameof(DateText));
     }
+
+    public string DateText => Value <= 0
+        ? "brak daty"
+        : DateTimeOffset.FromUnixTimeSeconds((long)Math.Round(Value)).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
 
     public bool BoolValue
     {
@@ -211,6 +217,96 @@ public partial class SensorRowVm(string name, MpswpSensor sensor, Func<Task> onR
         IsReading = true;
         try { await onRead(); }
         finally { IsReading = false; }
+    }
+}
+
+/// <summary>
+/// Jeden tor kalibrowany komendą CAL_POINT. <paramref name="scale"/> przelicza surowe REF/X/SPREAD na
+/// jednostkę fizyczną. Wiersze C0/C1 są tymi samymi obiektami co na karcie Parametry.
+/// <paramref name="onMeasure"/> zwraca false, gdy operator anulował pomiar.
+/// </summary>
+public partial class CalPointChannelVm(string label, string unit, double scale, ParamEditRowVm c0Row, ParamEditRowVm c1Row,
+    Func<CalPointKind, int, Task<bool>> onMeasure) : ObservableObject
+{
+    private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(2);
+    private TaskCompletionSource? _pending;
+
+    public string Label { get; } = label;
+    public string Unit { get; } = unit;
+    public ParamEditRowVm C0Row { get; } = c0Row;
+    public ParamEditRowVm C1Row { get; } = c1Row;
+    public CalPointKind LastRequestedPoint { get; private set; }
+
+    [ObservableProperty] private double _liveValue;
+    [ObservableProperty] private bool _liveValueValid;
+    [ObservableProperty] private string _referenceAText = "";
+    [ObservableProperty] private string _referenceBText = "";
+    [ObservableProperty] private string _resultAText = "—";
+    [ObservableProperty] private string _resultBText = "—";
+    [ObservableProperty] private string _verifyReferenceText = "";
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnLiveValueChanged(double value) { OnPropertyChanged(nameof(LiveValueText)); OnPropertyChanged(nameof(VerifyText)); }
+    partial void OnLiveValueValidChanged(bool value) { OnPropertyChanged(nameof(LiveValueText)); OnPropertyChanged(nameof(VerifyText)); }
+    partial void OnVerifyReferenceTextChanged(string value) => OnPropertyChanged(nameof(VerifyText));
+
+    private string Format(double v) => v.ToString(Unit == "Pa" ? "F0" : "F2", CultureInfo.InvariantCulture);
+
+    public string LiveValueText => LiveValueValid ? $"{Format(LiveValue)} {Unit}" : "—";
+
+    public string VerifyText => LiveValueValid && TryParse(VerifyReferenceText, out var reference)
+        ? $"błąd {Format(LiveValue - reference)} {Unit}"
+        : "";
+
+    [RelayCommand] private Task MeasureA() => Measure(CalPointKind.A, ReferenceAText);
+    [RelayCommand] private Task MeasureB() => Measure(CalPointKind.B, ReferenceBText);
+
+    // Przecinek dziesiętny z polskiej klawiatury jest równoważny kropce.
+    private static bool TryParse(string text, out double value) =>
+        double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+
+    private void SetResult(CalPointKind point, string text)
+    {
+        if (point == CalPointKind.A) ResultAText = text; else ResultBText = text;
+    }
+
+    private async Task Measure(CalPointKind point, string referenceText)
+    {
+        if (!TryParse(referenceText, out var reference))
+        {
+            SetResult(point, "wpisz wskazanie wzorca");
+            return;
+        }
+        LastRequestedPoint = point;
+        IsBusy = true;
+        SetResult(point, "pomiar w toku…");
+        try
+        {
+            var pending = _pending = new TaskCompletionSource();
+            if (!await onMeasure(point, (int)Math.Round(reference / scale)))
+                SetResult(point, "anulowano");
+            else if (await Task.WhenAny(pending.Task, Task.Delay(ResponseTimeout)) != pending.Task)
+                SetResult(point, "brak odpowiedzi węzła");
+        }
+        finally
+        {
+            _pending = null;
+            IsBusy = false;
+        }
+    }
+
+    public void ApplyResult(StatusCode status, CalPointResult result)
+    {
+        SetResult(LastRequestedPoint, status switch
+        {
+            StatusCode.Ok => $"X = {Format(result.X * scale)} {Unit}" +
+                (result.Spread is { } s ? $", rozrzut {Format(s * scale)} {Unit}" : ""),
+            StatusCode.ErrReadonly => "ERR_READONLY — odblokuj CAL_LOCK",
+            StatusCode.ErrNotReady => "ERR_NOT_READY — odczekaj 10 cykli pomiaru; punkt B wymaga punktu A sprzed najwyżej 10 min",
+            StatusCode.ErrOutOfRange => "ERR_OUT_OF_RANGE — punkty różnią się o mniej niż 5 % albo współczynnik poza zakresem; nic nie zapisano",
+            _ => status.ToString(),
+        });
+        _pending?.TrySetResult();
     }
 }
 

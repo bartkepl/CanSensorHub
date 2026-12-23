@@ -12,6 +12,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/CanSensorHub.Core.Tests/CanSensorHub.Core.Tests.csproj" />
     <Project Path="tests/CanSensorHub.Metrology.Tests/CanSensorHub.Metrology.Tests.csproj" />
+    <Project Path="tests/CanSensorHub.Modules.Mpswp.Tests/CanSensorHub.Modules.Mpswp.Tests.csproj" />
     <Project Path="tests/CanSensorHub.Tools.MpccAfeCal.Tests/CanSensorHub.Tools.MpccAfeCal.Tests.csproj" />
   </Folder>
 </Solution>
