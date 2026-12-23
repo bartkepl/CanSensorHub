@@ -131,6 +131,21 @@ public class NodeLink : IDisposable
     public async Task<DeviceIdentity> GetInfoAsync(CancellationToken ct = default) =>
         DeviceIdentity.Parse(await RequestStreamAsync((byte)UniversalOpcode.GetInfo, "GET_INFO", ct: ct).ConfigureAwait(false));
 
+    public async Task<DeviceStatusReport> GetStatusAsync(CancellationToken ct = default)
+    {
+        var r = await RequestAsync((byte)UniversalOpcode.GetStatus, "GET_STATUS", ct: ct).ConfigureAwait(false);
+        EnsureOk(r, "GET_STATUS");
+        return DeviceStatusReport.Parse(r.Data);
+    }
+
+    /// <summary>Wymaga zdolności <see cref="DeviceCapability.StatusExt"/>.</summary>
+    public async Task<DeviceStatusExt> GetStatusExtAsync(CancellationToken ct = default) =>
+        DeviceStatusExt.Parse(await RequestStreamAsync((byte)UniversalOpcode.GetStatusExt, "GET_STATUS_EXT", ct: ct).ConfigureAwait(false));
+
+    /// <summary>Wymaga zdolności <see cref="DeviceCapability.Counters"/>.</summary>
+    public async Task<DeviceCounters> GetCountersAsync(CancellationToken ct = default) =>
+        DeviceCounters.Parse(await RequestStreamAsync((byte)UniversalOpcode.GetCounters, "GET_COUNTERS", ct: ct).ConfigureAwait(false));
+
     public async Task<double> ReadParamAsync(ParamDescriptor p, CancellationToken ct = default) =>
         ParamCodec.Decode(p.Type, await ReadParamRawAsync(p.Id, p.Type, p.Name, ct).ConfigureAwait(false));
 

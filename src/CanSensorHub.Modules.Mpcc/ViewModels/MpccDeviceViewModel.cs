@@ -29,6 +29,9 @@ public partial class MpccDeviceViewModel : ObservableObject, IDeviceModuleInstan
     private readonly Func<string?, Task<bool>>? _followAddress;
 
     public MpccDeviceClient Client { get; }
+    public CanSensorHub.Core.Logging.LiveValueStore Values => Client.Values;
+
+    public Task RequestValuesAsync(CancellationToken ct = default) => Client.RequestValuesAsync(ct);
     public byte NodeId => Client.NodeId;
     public string InstanceName { get; }
     public MpccDeviceView RootView { get; }

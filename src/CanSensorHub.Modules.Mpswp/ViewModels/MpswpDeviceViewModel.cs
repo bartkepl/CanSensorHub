@@ -28,6 +28,9 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
     private readonly Func<string?, Task<bool>>? _followAddress;
 
     public MpswpDeviceClient Client { get; }
+    public CanSensorHub.Core.Logging.LiveValueStore Values => Client.Values;
+
+    public Task RequestValuesAsync(CancellationToken ct = default) => Client.RequestValuesAsync(ct);
     public byte NodeId => Client.NodeId;
     public string InstanceName { get; }
     public MpswpDeviceView RootView { get; }

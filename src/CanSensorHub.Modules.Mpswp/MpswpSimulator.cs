@@ -169,6 +169,9 @@ public sealed class MpswpSimulator : IDisposable
                 }
                 else Respond(op, arg, StatusCode.ErrBadParam);
                 break;
+            case MpswpReqOp.GetCounters:
+                SendStream(op, arg, new byte[16]); // układ counters_layout; symulowane łącze nie gubi ramek
+                break;
             case MpswpReqOp.EnterBootloader:
                 RespondOk(op, arg); // symulator nie ma bootloadera — akceptuje żądanie, nie resetuje się
                 break;
@@ -183,6 +186,10 @@ public sealed class MpswpSimulator : IDisposable
                     BitConverter.GetBytes(500_000u).CopyTo(payload, 2);
                     SendEvent(MpswpEventSource.System, MpswpEventCode.CalibDone, payload);
                 });
+                break;
+            default:
+                // Jak firmware: nieznana komenda dostaje odmowę, a rozgłoszenie pozostaje bez odpowiedzi.
+                if (id.Node == _node) Respond(op, arg, StatusCode.ErrUnknownCmd);
                 break;
         }
     }

@@ -1,4 +1,5 @@
 using CanSensorHub.Core.Can;
+using CanSensorHub.Core.Logging;
 using CanSensorHub.Core.Protocol;
 using CanSensorHub.Modules.CanGeigerProbe.Protocol;
 
@@ -67,6 +68,8 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
     private readonly StreamAssembler _asm = new();
 
     public byte NodeId { get; set; }
+    /// <summary>Wartości w jednostkach protokołu (<c>Unit</c>), nie w jednostkach wyświetlania karty.</summary>
+    public LiveValueStore Values { get; } = new();
 
     public event EventHandler<TelemetryRaw>? TelemetryReceived;
     public event EventHandler<ResponseMessage>? ResponseReceived;
@@ -117,7 +120,7 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
             switch ((CanFunc)id.Func)
             {
                 case CanFunc.Telemetry:
-                    TelemetryReceived?.Invoke(this, EnvelopeCodec.ParseTelemetry(id, frame.Data));
+                    HandleTelemetry(EnvelopeCodec.ParseTelemetry(id, frame.Data));
                     break;
                 case CanFunc.Response:
                     HandleResponse(EnvelopeCodec.ParseResponse(id, frame.Data));
@@ -136,11 +139,23 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
         }
     }
 
+    private void HandleTelemetry(TelemetryRaw t)
+    {
+        if (t.Valid && CanGeigerProbeTables.Channels.TryGetValue((CanGeigerProbeChannel)t.Channel, out var info))
+            Values.Set($"AVG_{CanGeigerProbeNames.Of((CanGeigerProbeChannel)t.Channel)}", t.Value * info.Scale, info.Unit);
+        TelemetryReceived?.Invoke(this, t);
+    }
+
     private void HandleResponse(ResponseMessage r)
     {
         if (r.Opcode == (byte)CanGeigerProbeReqOp.GetStatus && r.Status == StatusCode.Ok)
         {
-            DeviceStatusReceived?.Invoke(this, DeviceStatusReport.Parse(r.Data));
+            var st = DeviceStatusReport.Parse(r.Data);
+            Values.Set("STATUS_SYS", st.Sys);
+            Values.Set("STATUS_ERR", st.Err);
+            Values.Set("STATUS_NHEALTHY", st.NHealthy);
+            Values.Set("STATUS_CRITICAL", st.Critical ? 1 : 0);
+            DeviceStatusReceived?.Invoke(this, st);
         }
         else if (r.Opcode == (byte)CanGeigerProbeReqOp.GetTime && r.Status == StatusCode.Ok && r.Data.Length >= 7)
         {
@@ -220,6 +235,9 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
                     readings.Add(new CanGeigerProbeSensorReading((CanGeigerProbeQuantity)qtyByte, raw * qi.Scale, qi.Unit, status));
             }
             if (Enum.IsDefined(typeof(CanGeigerProbeSensor), seg.Arg))
+                foreach (var r in readings)
+                    Values.Set($"{CanGeigerProbeNames.Of((CanGeigerProbeSensor)seg.Arg)}_{CanGeigerProbeNames.Of((CanGeigerProbeChannel)r.Quantity)}", r.Value, r.Unit);
+            if (Enum.IsDefined(typeof(CanGeigerProbeSensor), seg.Arg))
                 SensorReadingsReceived?.Invoke(this, ((CanGeigerProbeSensor)seg.Arg, readings));
         }
     }
@@ -234,6 +252,13 @@ public sealed class CanGeigerProbeDeviceClient : IDisposable
     public Task PingAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.Ping, ct: ct);
     public Task GetInfoAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.GetInfo, ct: ct);
     public Task ReadAvgAsync(CanGeigerProbeChannel channel, CancellationToken ct = default) => Send(CanGeigerProbeReqOp.ReadAvg, (byte)channel, ct: ct);
+    /// <summary>Odpytuje stan i wszystkie czujniki; wyniki trafiają do <see cref="Values"/>, gdy nadejdą.</summary>
+    public async Task RequestValuesAsync(CancellationToken ct = default)
+    {
+        await GetStatusAsync(ct);
+        foreach (var s in Enum.GetValues<CanGeigerProbeSensor>()) await ReadSensorAsync(s, ct);
+    }
+
     public Task GetTimeAsync(CancellationToken ct = default) => Send(CanGeigerProbeReqOp.GetTime, ct: ct);
     public Task SetTimeAsync(int sec, int min, int hour, int day, int month, int year, int weekDay = 1, CancellationToken ct = default) =>
         Send(CanGeigerProbeReqOp.SetTime, data: new byte[] { (byte)sec, (byte)min, (byte)hour, (byte)day, (byte)month, (byte)(year % 100), (byte)weekDay }, ct: ct);

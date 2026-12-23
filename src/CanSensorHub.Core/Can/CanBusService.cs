@@ -49,6 +49,31 @@ public sealed class CanBusService : IDisposable
     /// </summary>
     public event EventHandler<CanFrame>? RawFrameReceived;
 
+    private string? _reservedFor;
+
+    /// <summary>
+    /// Nazwa czynności, która nie znosi obcych żądań na magistrali (np. wgrywanie firmware), albo
+    /// <c>null</c>. Sprawdzają to klienci działający bez udziału operatora; sama wysyłka nie jest blokowana.
+    /// </summary>
+    public string? ReservedFor => Volatile.Read(ref _reservedFor);
+
+    /// <summary>Oznacza magistralę jako zajętą do chwili zwolnienia wyniku.</summary>
+    public IDisposable Reserve(string operation)
+    {
+        if (Interlocked.CompareExchange(ref _reservedFor, operation, null) is { } current)
+            throw new InvalidOperationException($"Magistrala jest zajęta: {current}.");
+        return new Reservation(this);
+    }
+
+    private sealed class Reservation(CanBusService bus) : IDisposable
+    {
+        private CanBusService? _bus = bus;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _bus, null) is { } b) Volatile.Write(ref b._reservedFor, null);
+        }
+    }
+
     private readonly ConcurrentQueue<CanLogEntry> _history = new();
     private int _historyCount;
 

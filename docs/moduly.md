@@ -30,6 +30,11 @@ Opis typu modułu w katalogu „Dodaj urządzenie".
 | `SupportsSimulation`, `StartSimulator` | obsługa trybu bez sprzętu |
 | `CreateInstance` | utworzenie instancji urządzenia |
 
+Instancja urządzenia (`IDeviceModuleInstance`) udostępnia także `Values`, czyli
+ostatnie wartości z jednostką, oraz `RequestValuesAsync`, które odpytuje czujniki.
+Korzysta z nich [serwer MCP](mcp.md): moduł, który nie zapisuje wartości do
+magazynu, będzie dla asystenta pusty.
+
 !!! note "`DeviceType` nie jest polem opisowym"
     Wartość służy do potwierdzenia, że pod danym adresem pracuje urządzenie
     tego rodzaju — zarówno przed zinterpretowaniem telemetrii, jak i przed

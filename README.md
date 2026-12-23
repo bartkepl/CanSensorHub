@@ -46,6 +46,9 @@ src/
   CanSensorHub.Tools.MpccAfeCal/  narzędzie: kalibracja wejść napięciowych MPCC (menu Narzędzia);
                                     wyłączalne z buildu (-p:WithTools=false / -NoTools)
 
+  CanSensorHub.Mcp/               serwer MCP dla asystenta (odczyt magistrali, tylko 127.0.0.1);
+                                    wyłączalny z buildu (-p:WithMcp=false / -NoMcp)
+
   CanSensorHub.App/               powłoka WPF (uruchamialna)
     MainWindow.xaml                pasek połączenia, zakładki urządzeń, Monitor magistrali
     Views/AddDeviceDialog.xaml     dodawanie urządzenia (typ modułu + adres NODE)

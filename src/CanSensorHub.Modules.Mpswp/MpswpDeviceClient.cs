@@ -137,7 +137,7 @@ public sealed class MpswpDeviceClient : IDisposable
     private void HandleTelemetry(TelemetryRaw t)
     {
         if (Enum.IsDefined(typeof(MpswpChannel), t.Channel) && MpswpTables.Channels.TryGetValue((MpswpChannel)t.Channel, out var info) && t.Valid)
-            Values.Set($"AVG_{MpswpNames.Of((MpswpChannel)t.Channel)}", t.Value * info.Scale);
+            Values.Set($"AVG_{MpswpNames.Of((MpswpChannel)t.Channel)}", t.Value * info.Scale, info.Unit);
         TelemetryReceived?.Invoke(this, t);
     }
 
@@ -216,7 +216,7 @@ public sealed class MpswpDeviceClient : IDisposable
                     // Odrzucone wartości nie trafiają do magazynu (CSV/wykresy) — pozostają widoczne
                     // wyłącznie diagnostycznie przez SensorReadingsReceived, nie zniekształcają logów.
                     if (!reading.IsRejected && Enum.IsDefined(typeof(MpswpSensor), seg.Arg))
-                        Values.Set($"{MpswpNames.Of((MpswpSensor)seg.Arg)}_{MpswpNames.Of((MpswpQuantity)qtyByte)}", value);
+                        Values.Set($"{MpswpNames.Of((MpswpSensor)seg.Arg)}_{MpswpNames.Of((MpswpQuantity)qtyByte)}", value, qi.Unit);
                 }
             }
             if (Enum.IsDefined(typeof(MpswpSensor), seg.Arg))
@@ -254,6 +254,13 @@ public sealed class MpswpDeviceClient : IDisposable
     /// </summary>
     public Task LoadDefaultsAsync(CancellationToken ct = default) =>
         Send(MpswpReqOp.LoadDefaults, data: new byte[] { CommandGuard.LoadDefaults }, ct: ct);
+    /// <summary>Odpytuje stan i wszystkie czujniki; wyniki trafiają do <see cref="Values"/>, gdy nadejdą.</summary>
+    public async Task RequestValuesAsync(CancellationToken ct = default)
+    {
+        await GetStatusAsync(ct);
+        foreach (var s in Enum.GetValues<MpswpSensor>()) await ReadSensorAsync(s, ct);
+    }
+
     public Task GetTimeAsync(CancellationToken ct = default) => Send(MpswpReqOp.GetTime, ct: ct);
     public Task GetStatusAsync(CancellationToken ct = default) => Send(MpswpReqOp.GetStatus, ct: ct);
     public Task GetStatusExtAsync(CancellationToken ct = default) => Send(MpswpReqOp.GetStatusExt, ct: ct);

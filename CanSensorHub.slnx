@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/CanSensorHub.App/CanSensorHub.App.csproj" />
     <Project Path="src/CanSensorHub.Core/CanSensorHub.Core.csproj" />
+    <Project Path="src/CanSensorHub.Mcp/CanSensorHub.Mcp.csproj" />
     <Project Path="src/CanSensorHub.Metrology/CanSensorHub.Metrology.csproj" />
     <Project Path="src/CanSensorHub.Modules.CanGeigerProbe/CanSensorHub.Modules.CanGeigerProbe.csproj" />
     <Project Path="src/CanSensorHub.Modules.CanGnssNode/CanSensorHub.Modules.CanGnssNode.csproj" />
@@ -11,6 +12,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/CanSensorHub.Core.Tests/CanSensorHub.Core.Tests.csproj" />
+    <Project Path="tests/CanSensorHub.Mcp.Tests/CanSensorHub.Mcp.Tests.csproj" />
     <Project Path="tests/CanSensorHub.Metrology.Tests/CanSensorHub.Metrology.Tests.csproj" />
     <Project Path="tests/CanSensorHub.Modules.Mpswp.Tests/CanSensorHub.Modules.Mpswp.Tests.csproj" />
     <Project Path="tests/CanSensorHub.Tools.MpccAfeCal.Tests/CanSensorHub.Tools.MpccAfeCal.Tests.csproj" />

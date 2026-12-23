@@ -99,7 +99,7 @@ niedopuszczalny: narzędzia są te same, zmienia się tylko transport.
 2. Wydzielenie wgrywania do Core, potem wgrywanie ze zgodą.
 3. Zapis parametrów.
 
-Każdy etap jest użyteczny osobno. Po pierwszym można ocenić, czy pozostałe są
+Etap 1 jest zrealizowany ([opis](../mcp.md)). Każdy etap jest użyteczny osobno. Po pierwszym można ocenić, czy pozostałe są
 potrzebne.
 
 ## Konsekwencje
@@ -111,8 +111,8 @@ potrzebne.
 - Dane z magistrali trafiają do dostawcy modelu, którego używa asystent. Dla
   węzła GNSS oznacza to także położenie. Operator zdecydował, że nie wymaga to
   osobnego przełącznika.
-- Dochodzi zależność od pakietu MCP i środowiska ASP.NET Core. Wpływ na rozmiar
-  instalatora trzeba zmierzyć w etapie 1.
+- Dochodzi zależność od pakietu MCP i środowiska ASP.NET Core. Zmierzony
+  wpływ na pakiet samodzielny: +29 MB na dysku, +13 MB po spakowaniu.
 - Token nie chroni przed programem działającym na koncie tego samego użytkownika,
   bo może on odczytać plik. Przed skutkiem chroni wtedy potwierdzenie w Hubie.
 - Potwierdzanie każdego wgrania wyklucza pracę bez operatora. To zamierzone;

@@ -24,6 +24,9 @@ public partial class CanGnssNodeDeviceViewModel : ObservableObject, IDeviceModul
     private readonly Func<string?, Task<bool>>? _followAddress;
 
     public CanGnssNodeDeviceClient Client { get; }
+    public CanSensorHub.Core.Logging.LiveValueStore Values => Client.Values;
+
+    public Task RequestValuesAsync(CancellationToken ct = default) => Client.RequestValuesAsync(ct);
     public byte NodeId => Client.NodeId;
     public string InstanceName { get; }
     public CanGnssNodeDeviceView RootView { get; }

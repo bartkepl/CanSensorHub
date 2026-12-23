@@ -25,8 +25,7 @@ public static class Program
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
 
     // Ten sam katalog, w którym siedzą settings.json i crash.log (patrz AppSettings, App.xaml.cs).
-    private static readonly string StateDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CanSensorHub");
+    private static readonly string StateDir = Services.AppSettingsService.DataDirectory;
 
     private static readonly string UpdateStateFile = Path.Combine(StateDir, "update_state.json");
 

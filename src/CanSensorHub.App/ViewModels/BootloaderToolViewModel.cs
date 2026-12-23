@@ -86,8 +86,10 @@ public partial class BootloaderToolViewModel : ObservableObject
         IsFlashing = true;
         FlashProgress = 0;
         LogLines.Clear();
+        IDisposable? reservation = null;
         try
         {
+            reservation = _bus.Reserve("wgrywanie firmware");
             var image = FirmwareImage.LoadFromFile(FirmwareFilePath!);
             var module = SelectedModule;
             byte appNodeId = 0;
@@ -184,6 +186,7 @@ public partial class BootloaderToolViewModel : ObservableObject
 
             Log("OK: aplikacja wgrana i zweryfikowana.");
 
+            reservation.Dispose(); // węzeł pracuje; dalej są tylko zwykłe zapytania i ewentualne okno
             if (GoAfterProgram && appWasRunning)
                 await FindAfterFlashAsync(module!, appNodeId, uid, backupPath);
         }
@@ -193,6 +196,7 @@ public partial class BootloaderToolViewModel : ObservableObject
         }
         finally
         {
+            reservation?.Dispose();
             IsFlashing = false;
         }
     }

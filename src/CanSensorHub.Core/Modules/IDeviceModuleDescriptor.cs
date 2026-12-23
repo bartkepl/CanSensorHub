@@ -1,4 +1,5 @@
 using CanSensorHub.Core.Can;
+using CanSensorHub.Core.Logging;
 using CanSensorHub.Core.Protocol;
 
 namespace CanSensorHub.Core.Modules;
@@ -35,6 +36,15 @@ public interface IDeviceModuleInstance : IDisposable
     string HeaderText { get; }
     bool IsOnline { get; }
     event EventHandler? HeaderChanged;
+
+    /// <summary>Ostatnie wartości zdekodowane z ramek węzła. Odczyt jest bezpieczny z dowolnego wątku.</summary>
+    LiveValueStore Values { get; }
+
+    /// <summary>
+    /// Prosi węzeł o wartości, których nie nadaje sam (odczyty czujników, położenie). Odpowiedzi
+    /// trafiają do <see cref="Values"/>, gdy nadejdą; metoda na nie nie czeka i nie zmienia stanu węzła.
+    /// </summary>
+    Task RequestValuesAsync(CancellationToken ct = default);
 }
 
 /// <summary>Describes an installable device module type (MPCC, MPSWP, ... future GeigerProbe) for the "Add device" catalog.</summary>

@@ -38,6 +38,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public IReadOnlyList<IHubTool> Tools { get; }
     public bool HasTools => Tools.Count > 0;
 
+    /// <summary>Serwer MCP (<c>McpViewModel</c>) albo <c>null</c>, gdy build go pominął (WithMcp=false). Typ <c>object</c>, bo klasa wtedy nie istnieje.</summary>
+    public object? Mcp { get; }
+    public bool HasMcp => Mcp is not null;
+
     /// <summary>
     /// What the shell's single TabControl actually binds to: <see cref="BusMonitor"/> pinned as item 0
     /// (module-agnostic bus log — always present, never closable), followed by <see cref="Devices"/> in
@@ -116,6 +120,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedBitrate = AvailableBitrates.Contains(settings.Bitrate) ? settings.Bitrate : 500000;
         _pendingDevices = settings.Devices;
         BusTime.PeriodSeconds = settings.TimeSyncPeriodSeconds;
+#if WITH_MCP
+        Mcp = new Mcp.McpViewModel(this);
+#endif
     }
 
     private void OnDevicesChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -317,6 +324,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        (Mcp as IDisposable)?.Dispose();
         foreach (var entry in Devices) entry.Instance.Dispose();
         BusTime.Dispose();
         Bus.Dispose();

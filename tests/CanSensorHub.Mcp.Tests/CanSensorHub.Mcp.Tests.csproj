@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Platforma Windows, bo testowany zestaw jest biblioteką WPF. Testy uruchamiają serwer MCP
+         na magistrali symulowanej i łączą się z nim klientem MCP,
+         bez tworzenia okien. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CanSensorHub.Mcp\CanSensorHub.Mcp.csproj" />
+    <ProjectReference Include="..\..\src\CanSensorHub.Modules.CanGnssNode\CanSensorHub.Modules.CanGnssNode.csproj" />
+    <ProjectReference Include="..\..\src\CanSensorHub.Modules.CanGeigerProbe\CanSensorHub.Modules.CanGeigerProbe.csproj" />
+    <ProjectReference Include="..\..\src\CanSensorHub.Modules.Mpswp\CanSensorHub.Modules.Mpswp.csproj" />
+  </ItemGroup>
+
+</Project>

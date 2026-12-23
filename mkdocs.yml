@@ -46,6 +46,7 @@ nav:
   - Warstwa protokołu: protokol.md
   - Narzędzie bootloadera: bootloader.md
   - Niezawodność wgrywania: BOOTLOADER_ROBUSTNESS.md
+  - Serwer MCP dla asystenta: mcp.md
   - Dodawanie modułu urządzenia: moduly.md
   - Kalibracja wejść MPCC: kalibracja-mpcc-afe.md
   - Budowanie i uruchamianie: budowanie.md

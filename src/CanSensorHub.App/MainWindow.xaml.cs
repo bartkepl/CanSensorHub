@@ -42,6 +42,25 @@ public partial class MainWindow : Window
         _bootloaderWindow.Show();
     }
 
+#if WITH_MCP
+    private Window? _mcpWindow;
+#endif
+
+    private void OnOpenMcp(object sender, RoutedEventArgs e)
+    {
+#if WITH_MCP
+        if (_mcpWindow is not null)
+        {
+            _mcpWindow.Activate();
+            return;
+        }
+        if (_vm?.Mcp is not Mcp.McpViewModel vm) return;
+        _mcpWindow = new Mcp.McpWindow(vm) { Owner = this };
+        _mcpWindow.Closed += (_, _) => _mcpWindow = null;
+        _mcpWindow.Show();
+#endif
+    }
+
     private void OnOpenToolsMenu(object sender, RoutedEventArgs e)
     {
         if (ToolsButton.ContextMenu is not { } menu) return;

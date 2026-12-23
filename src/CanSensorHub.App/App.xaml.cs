@@ -9,8 +9,7 @@ namespace CanSensorHub.App;
 
 public partial class App : Application
 {
-    private static readonly string CrashLogPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CanSensorHub", "crash.log");
+    private static readonly string CrashLogPath = Path.Combine(AppSettingsService.DataDirectory, "crash.log");
 
     private MainViewModel? _mainViewModel;
 

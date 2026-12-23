@@ -17,6 +17,11 @@
          nich referencji w kodzie. -p:WithTools=false daje aplikację bez menu "Narzędzia"
          (docs/adr/0001). -->
     <WithTools Condition="'$(WithTools)' == ''">true</WithTools>
+
+    <!-- Lokalny serwer MCP dla asystenta (docs/adr/0007). -p:WithMcp=false daje aplikację bez
+         serwera, jego okna i środowiska ASP.NET Core w pakiecie. -->
+    <WithMcp Condition="'$(WithMcp)' == ''">true</WithMcp>
+    <DefineConstants Condition="'$(WithMcp)' == 'true'">$(DefineConstants);WITH_MCP</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,6 +46,14 @@
 
   <ItemGroup Condition="'$(WithTools)' == 'true'">
     <ProjectReference Include="..\CanSensorHub.Tools.MpccAfeCal\CanSensorHub.Tools.MpccAfeCal.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(WithMcp)' == 'true'">
+    <ProjectReference Include="..\CanSensorHub.Mcp\CanSensorHub.Mcp.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WithMcp)' != 'true'">
+    <Compile Remove="Mcp\**" />
+    <Page Remove="Mcp\**" />
   </ItemGroup>
 
   <ItemGroup>

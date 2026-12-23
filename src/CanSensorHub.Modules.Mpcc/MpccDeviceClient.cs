@@ -127,7 +127,7 @@ public sealed class MpccDeviceClient : IDisposable
         if (Enum.IsDefined(typeof(MpccChannel), t.Channel) && MpccTables.Channels.TryGetValue((MpccChannel)t.Channel, out var info))
         {
             if (t.Valid)
-                Values.Set($"AVG_{MpccNames.Of((MpccChannel)t.Channel)}", t.Value * info.Scale);
+                Values.Set($"AVG_{MpccNames.Of((MpccChannel)t.Channel)}", t.Value * info.Scale, info.Unit);
         }
         TelemetryReceived?.Invoke(this, t);
     }
@@ -178,7 +178,7 @@ public sealed class MpccDeviceClient : IDisposable
                     var value = raw * qi.Scale;
                     readings.Add(new MpccSensorReading((MpccQuantity)qtyByte, value, qi.Unit, status));
                     if (Enum.IsDefined(typeof(MpccSensor), seg.Arg))
-                        Values.Set($"{MpccNames.Of((MpccSensor)seg.Arg)}_{MpccNames.Of((MpccQuantity)qtyByte)}", value);
+                        Values.Set($"{MpccNames.Of((MpccSensor)seg.Arg)}_{MpccNames.Of((MpccQuantity)qtyByte)}", value, qi.Unit);
                 }
             }
             if (Enum.IsDefined(typeof(MpccSensor), seg.Arg))
@@ -209,6 +209,13 @@ public sealed class MpccDeviceClient : IDisposable
     // Bez bajtu zabezpieczającego firmware odrzuca LOAD_DEFAULTS kodem ERR_BAD_PARAM (wsc_app.c).
     public Task LoadDefaultsAsync(CancellationToken ct = default) =>
         Send(MpccReqOp.LoadDefaults, data: new byte[] { CommandGuard.LoadDefaults }, ct: ct);
+    /// <summary>Odpytuje stan i wszystkie czujniki; wyniki trafiają do <see cref="Values"/>, gdy nadejdą.</summary>
+    public async Task RequestValuesAsync(CancellationToken ct = default)
+    {
+        await GetStatusAsync(ct);
+        foreach (var s in Enum.GetValues<MpccSensor>()) await ReadSensorAsync(s, ct);
+    }
+
     public Task GetTimeAsync(CancellationToken ct = default) => Send(MpccReqOp.GetTime, ct: ct);
     public Task GetStatusAsync(CancellationToken ct = default) => Send(MpccReqOp.GetStatus, ct: ct);
     public Task ResetAsync(CancellationToken ct = default) => Send(MpccReqOp.Reset, data: new byte[] { 0xA5 }, ct: ct);

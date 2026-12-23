@@ -43,11 +43,18 @@ pracują w procesie aplikacji i generują realistyczną telemetrię.
 ./build_release.ps1 -SelfContained   # z dołączonym środowiskiem uruchomieniowym
 ./build_release.ps1 -Pack            # jw. + instalator Velopack w artifacts\releases
 ./build_release.ps1 -NoTools         # bez narzędzi serwisowych (menu „Narzędzia” znika)
+./build_release.ps1 -NoMcp           # bez serwera MCP i środowiska ASP.NET Core
 ```
 
 Narzędzia serwisowe są dołączane domyślnie, także w wydaniach z CI. Właściwość
 MSBuild `WithTools=false` (przełącznik `-NoTools` obu skryptów) pomija je bez
 zmian w kodzie powłoki — [ADR 0001](adr/0001-narzedzia-jako-osobne-projekty.md).
+Tak samo `WithMcp=false` (przełącznik `-NoMcp`) pomija [serwer MCP](mcp.md);
+pakiet samodzielny jest wtedy mniejszy o ok. 29 MB (13 MB po spakowaniu).
+
+Zmienna środowiskowa `CANSENSORHUB_DATA` wskazuje inny katalog danych powłoki
+(ustawienia, kopie parametrów, serwer MCP) zamiast `%AppData%\CanSensorHub`.
+Pozwala uruchomić próbną wersję bez zmiany własnych ustawień.
 
 Bezpośrednio przez `dotnet`:
 
@@ -63,6 +70,7 @@ dotnet test
 |---|---|---|
 | `tests/CanSensorHub.Core.Tests` | układ 29-bitowego identyfikatora, kody FUNC i statusu, ładunki telemetrii i statusu, składanie transferów segmentowanych, sumy kontrolne, parser obrazu firmware (`.bin`, Intel HEX), wykrywanie narzędzi | `net10.0` |
 | `tests/CanSensorHub.Metrology.Tests` | komendy SCPI sterowników 34401A i 34970A/34907A (sesja rejestrująca), statystyka, dopasowanie prostej, punkty, raport CSV | `net10.0` |
+| `tests/CanSensorHub.Mcp.Tests` | serwer MCP przez prawdziwego klienta HTTP: narzędzia odczytu, błędy, token, `Origin`, nazwa hosta, dziennik; magazyn wartości GNSS i Geigera | `net10.0-windows` |
 | `tests/CanSensorHub.Modules.Mpswp.Tests` | rejestr parametrów i maska zdolności MPSWP, `CAL_POINT` (kolejność odmów, współczynniki, `CAL_DATE`), status rozszerzony — na magistrali symulowanej z symulatorem MPSWP | `net10.0-windows` |
 | `tests/CanSensorHub.Tools.MpccAfeCal.Tests` | złożenie współczynników, pełna kalibracja, zapis z `CAL_LOCK`, wycofanie, anulowanie — na magistrali symulowanej z symulatorem MPCC | `net10.0-windows` |
 

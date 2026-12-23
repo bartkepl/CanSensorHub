@@ -171,6 +171,10 @@ public sealed class MpccSimulator : IDisposable
             case MpccReqOp.EnterBootloader:
                 RespondOk(op, arg); // symulator nie ma bootloadera — akceptuje żądanie, nie resetuje się
                 break;
+            default:
+                // Jak firmware: nieznana komenda dostaje odmowę, a rozgłoszenie pozostaje bez odpowiedzi.
+                if (id.Node == _node) Respond(op, arg, StatusCode.ErrUnknownCmd);
+                break;
         }
     }
 

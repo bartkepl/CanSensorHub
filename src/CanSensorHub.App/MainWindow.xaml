@@ -19,7 +19,11 @@
     <DockPanel>
         <!-- ===================== Status bar ===================== -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0">
-            <TextBlock Margin="10,4" Text="{Binding BusTime.StatusText, StringFormat='Źródło czasu magistrali: {0}'}" Opacity="0.8" FontSize="12" />
+            <DockPanel Margin="10,4">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Mcp.StatusText}" Opacity="0.8" FontSize="12" Margin="16,0,0,0"
+                           Visibility="{Binding HasMcp, Converter={StaticResource BoolToVis}}" />
+                <TextBlock Text="{Binding BusTime.StatusText, StringFormat='Źródło czasu magistrali: {0}'}" Opacity="0.8" FontSize="12" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
         </Border>
 
         <!-- ===================== Connection toolbar ===================== -->
@@ -84,6 +88,9 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
+                    <Button Content="Serwer MCP..." Click="OnOpenMcp" Margin="8,0,0,0" Padding="10,4"
+                            ToolTip="Dostęp asystenta do magistrali przez ten program"
+                            Visibility="{Binding HasMcp, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
             </WrapPanel>
         </Border>

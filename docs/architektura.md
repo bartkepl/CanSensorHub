@@ -23,7 +23,12 @@ flowchart TB
         BL[Bootloader: CRC, obraz, flasher]
         LOG[Logging: LiveValueStore, logger CSV]
     end
+    subgraph MCPG["Serwer MCP — wyłączalny (WithMcp)"]
+        MCP[Mcp: serwer HTTP na 127.0.0.1, narzędzia odczytu]
+    end
     MW --> M1 & M2
+    MW --> MCP
+    MCP --> CAN & PROT & LOG
     M1 & M2 --> CAN & PROT & BL
     MW --> CAN & LOG
     MW -. wykrywanie w czasie działania .-> T1
@@ -109,6 +114,15 @@ Każde narzędzie obsługuje jeden typ urządzenia i jedną wielkość
 | Narzędzie | Opis |
 |---|---|
 | `Tools.MpccAfeCal` | [kalibracja wejść napięciowych MPCC](kalibracja-mpcc-afe.md) |
+
+## Serwer MCP
+
+`CanSensorHub.Mcp` udostępnia asystentowi odczyt magistrali
+([opis](mcp.md), [ADR 0007](adr/0007-lokalny-serwer-mcp.md)). Nie zna WPF: powłoka
+daje mu przez `IMcpHost` magistralę, rejestr modułów i listę urządzeń. Żądania
+wysyła przez `NodeLink`, a wartości bierze z `IDeviceModuleInstance.Values`.
+Na czas wgrywania firmware okno Bootloader rezerwuje magistralę
+(`CanBusService.Reserve`) i serwer odmawia wysyłania żądań.
 
 ## Monitor magistrali
 

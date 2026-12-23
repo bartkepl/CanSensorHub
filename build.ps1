@@ -12,14 +12,16 @@ param(
     [string]$Runtime = 'win-x64',
 
     # Pomija narzędzia serwisowe (zestawy CanSensorHub.Tools.*) - aplikacja bez menu "Narzędzia".
-    [switch]$NoTools
+    [switch]$NoTools,
+    # Pomija serwer MCP (docs/adr/0007).
+    [switch]$NoMcp
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
 $sln = Join-Path $PSScriptRoot 'CanSensorHub.slnx'
-$toolsArg = "-p:WithTools=$(if ($NoTools) { 'false' } else { 'true' })"
+$toolsArg = @("-p:WithTools=$(if ($NoTools) { 'false' } else { 'true' })", "-p:WithMcp=$(if ($NoMcp) { 'false' } else { 'true' })")
 
 if ($Clean) {
     Write-Host "Czyszczenie folderów bin/obj..." -ForegroundColor Cyan

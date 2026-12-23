@@ -1,4 +1,5 @@
 using CanSensorHub.Core.Can;
+using CanSensorHub.Core.Logging;
 using CanSensorHub.Core.Protocol;
 using CanSensorHub.Modules.CanGnssNode.Protocol;
 
@@ -167,6 +168,8 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     private readonly StreamAssembler _asm = new();
 
     public byte NodeId { get; set; }
+    /// <summary>Wartości w jednostkach protokołu (<c>Unit</c>), nie w jednostkach wyświetlania karty.</summary>
+    public LiveValueStore Values { get; } = new();
 
     public event EventHandler<TelemetryRaw>? TelemetryReceived;
     public event EventHandler<ResponseMessage>? ResponseReceived;
@@ -237,13 +240,23 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
         }
     }
 
-    private void HandleTelemetry(TelemetryRaw t) => TelemetryReceived?.Invoke(this, t);
+    private void HandleTelemetry(TelemetryRaw t)
+    {
+        if (t.Valid && CanGnssNodeTables.Channels.TryGetValue((CanGnssNodeChannel)t.Channel, out var info))
+            Values.Set($"AVG_{CanGnssNodeNames.Of((CanGnssNodeChannel)t.Channel)}", t.Value * info.Scale, info.Unit);
+        TelemetryReceived?.Invoke(this, t);
+    }
 
     private void HandleResponse(ResponseMessage r)
     {
         if (r.Opcode == (byte)CanGnssNodeReqOp.GetStatus && r.Status == StatusCode.Ok)
         {
-            DeviceStatusReceived?.Invoke(this, DeviceStatusReport.Parse(r.Data));
+            var st = DeviceStatusReport.Parse(r.Data);
+            Values.Set("STATUS_SYS", st.Sys);
+            Values.Set("STATUS_ERR", st.Err);
+            Values.Set("STATUS_NHEALTHY", st.NHealthy);
+            Values.Set("STATUS_CRITICAL", st.Critical ? 1 : 0);
+            DeviceStatusReceived?.Invoke(this, st);
         }
         else if (r.Opcode == (byte)CanGnssNodeReqOp.GetTime && r.Status == StatusCode.Ok && r.Data.Length >= 7)
         {
@@ -281,7 +294,9 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
         }
         else if (seg.Obj == (byte)CanGnssNodeReqOp.ReadFix && data.Length >= 32)
         {
-            FixReceived?.Invoke(this, CanGnssNodeFixSnapshot.Parse(data));
+            var fix = CanGnssNodeFixSnapshot.Parse(data);
+            StoreFix(fix);
+            FixReceived?.Invoke(this, fix);
         }
         else if (seg.Obj == (byte)CanGnssNodeReqOp.GetSky && data.Length >= 8)
         {
@@ -328,6 +343,9 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
                     readings.Add(new CanGnssNodeSensorReading((CanGnssNodeQuantity)qtyByte, raw * qi.Scale, qi.Unit, status));
             }
             if (Enum.IsDefined(typeof(CanGnssNodeSensor), seg.Arg))
+                foreach (var r in readings)
+                    Values.Set($"{CanGnssNodeNames.Of((CanGnssNodeSensor)seg.Arg)}_{CanGnssNodeNames.Of(r.Quantity)}", r.Value, r.Unit);
+            if (Enum.IsDefined(typeof(CanGnssNodeSensor), seg.Arg))
                 SensorReadingsReceived?.Invoke(this, ((CanGnssNodeSensor)seg.Arg, readings));
         }
         else if (seg.Obj == (byte)CanGnssNodeReqOp.GetGnssDiag && data.Length >= 48)
@@ -347,6 +365,21 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
         }
     }
 
+    /// <summary>Położenie trafia do magazynu tylko z ważnego rozwiązania; poprzednie zostaje ze swoją chwilą odbioru.</summary>
+    private void StoreFix(CanGnssNodeFixSnapshot fix)
+    {
+        Values.Set("FIX_VALID", fix.Valid ? 1 : 0);
+        Values.Set("FIX_SATELLITES", fix.Satellites);
+        if (!fix.Valid) return;
+        Values.Set("FIX_LATITUDE", fix.LatitudeDeg, "°");
+        Values.Set("FIX_LONGITUDE", fix.LongitudeDeg, "°");
+        Values.Set("FIX_ALTITUDE_MSL", fix.AltitudeMslM, "m");
+        Values.Set("FIX_SPEED", fix.SpeedMs, "m/s");
+        Values.Set("FIX_COURSE", fix.CourseDeg, "°");
+        Values.Set("FIX_HDOP", fix.Hdop);
+        Values.Set("FIX_AGE", fix.AgeS, "s");
+    }
+
     private static CanGnssNodeRtcTime ParseTime(byte[] d) => new(d[0], d[1], d[2], d[3], d[4], 2000 + d[5], d[6]);
 
     // --- requests (PC -> node) ---------------------------------------------------------------------
@@ -357,6 +390,14 @@ public sealed class CanGnssNodeDeviceClient : IDisposable
     public Task PingAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.Ping, ct: ct);
     public Task GetInfoAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetInfo, ct: ct);
     public Task ReadAvgAsync(CanGnssNodeChannel channel, CancellationToken ct = default) => Send(CanGnssNodeReqOp.ReadAvg, (byte)channel, ct: ct);
+    /// <summary>Odpytuje stan i wszystkie czujniki; wyniki trafiają do <see cref="Values"/>, gdy nadejdą.</summary>
+    public async Task RequestValuesAsync(CancellationToken ct = default)
+    {
+        await GetStatusAsync(ct);
+        await ReadFixAsync(ct);
+        foreach (var s in Enum.GetValues<CanGnssNodeSensor>()) await ReadSensorAsync(s, ct);
+    }
+
     public Task GetTimeAsync(CancellationToken ct = default) => Send(CanGnssNodeReqOp.GetTime, ct: ct);
     public Task SetTimeAsync(int sec, int min, int hour, int day, int month, int year, int weekDay = 1, CancellationToken ct = default) =>
         Send(CanGnssNodeReqOp.SetTime, data: new byte[] { (byte)sec, (byte)min, (byte)hour, (byte)day, (byte)month, (byte)(year % 100), (byte)weekDay }, ct: ct);
