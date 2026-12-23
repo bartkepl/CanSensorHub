@@ -41,6 +41,7 @@ każdego węzła magistrali.
 | `Can` | `CanFrame`, transporty `SlcanTransport` i `SimulatedTransport`, `CanBusService` |
 | `Protocol` | `CanId`, `Messages`, `Params`, `DeviceIdentity` |
 | `Modules` | kontrakt modułu i rejestr typów modułów |
+| `Nodes` | żądanie–odpowiedź z węzłem (`NodeLink`), szukanie po UID (`NodeFinder`), kopia i odtworzenie parametrów (`ParamBackup`, `ParamRestorePlan`) |
 | `Tools` | kontrakt narzędzia serwisowego i wykrywanie narzędzi |
 | `Logging` | `LiveValueStore`, `WideCsvLogger` |
 | `Bootloader` | `Crc32`, `Crc16CcittFalse`, `FirmwareImage`, `BlCanLink`, `BootloaderFlasher` |

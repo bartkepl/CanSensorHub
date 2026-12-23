@@ -1,4 +1,5 @@
 using CanSensorHub.Core.Can;
+using CanSensorHub.Core.Protocol;
 
 namespace CanSensorHub.Core.Modules;
 
@@ -11,6 +12,13 @@ public sealed class DeviceModuleContext
     public required CanBusService Bus { get; init; }
     public required byte NodeId { get; init; }
     public required string InstanceName { get; init; }
+
+    /// <summary>
+    /// Wywoływane przez moduł po LOAD_DEFAULTS, gdy węzeł mógł wrócić pod adres domyślny. Powłoka szuka
+    /// go i za zgodą operatora przełącza kartę; wynik <c>true</c> oznacza, że ta instancja została
+    /// zastąpiona nową i nie powinna już niczego wysyłać. Argument: UID węzła (hex), jeśli jest znany.
+    /// </summary>
+    public Func<string?, Task<bool>>? FollowAddressAsync { get; init; }
 }
 
 /// <summary>
@@ -37,6 +45,8 @@ public interface IDeviceModuleDescriptor
     string DisplayName { get; }
     string ShortName { get; }
     byte DefaultNodeId { get; }
+    /// <summary>Rejestr parametrów konfiguracyjnych — podstawa kopii i odtworzenia ustawień węzła.</summary>
+    IReadOnlyList<ParamDescriptor> Parameters { get; }
     /// <summary>One-line hardware summary shown in the "Add device" dialog.</summary>
     string Summary { get; }
 

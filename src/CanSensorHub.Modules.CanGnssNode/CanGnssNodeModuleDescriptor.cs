@@ -20,6 +20,7 @@ public sealed class CanGnssNodeModuleDescriptor : IDeviceModuleDescriptor
     public string DisplayName => "CanGnssNode — GNSS/IMU (odbiornik GNSS + jednostka inercyjna)";
     public string ShortName => "GNSS";
     public byte DefaultNodeId => CanGnssNodeNodes.Default;
+    public IReadOnlyList<CanSensorHub.Core.Protocol.ParamDescriptor> Parameters => CanGnssNodeParams.All;
     public string Summary => "STM32L432KC · Quectel L76-L (GNSS) + FXOS8700CQ (IMU) · profil 2 CanBusCommon rev. 2.1";
     public bool SupportsSimulation => false;
     public ushort DeviceType => CanGnssNodeInfo.DeviceType;

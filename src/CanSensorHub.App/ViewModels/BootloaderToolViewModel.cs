@@ -7,7 +7,9 @@ using CommunityToolkit.Mvvm.Input;
 using CanSensorHub.Core.Bootloader;
 using CanSensorHub.Core.Can;
 using CanSensorHub.Core.Modules;
+using CanSensorHub.Core.Nodes;
 using CanSensorHub.Core.Protocol;
+using CanSensorHub.App.Services;
 using Microsoft.Win32;
 
 namespace CanSensorHub.App.ViewModels;
@@ -24,6 +26,7 @@ namespace CanSensorHub.App.ViewModels;
 public partial class BootloaderToolViewModel : ObservableObject
 {
     private readonly CanBusService _bus;
+    private readonly Func<IDeviceModuleDescriptor, byte, FoundNode, bool> _offerAddressSwitch;
 
     public IReadOnlyList<IDeviceModuleDescriptor> Modules { get; }
     public ObservableCollection<string> LogLines { get; } = [];
@@ -33,13 +36,15 @@ public partial class BootloaderToolViewModel : ObservableObject
     [ObservableProperty] private string? _firmwareFilePath;
     [ObservableProperty] private double _flashProgress;
     [ObservableProperty] private bool _isFlashing;
+    [ObservableProperty] private bool _backupParams = true;
     [ObservableProperty] private bool _enterBootloader = true;
     [ObservableProperty] private bool _eraseBeforeProgram = true;
     [ObservableProperty] private bool _goAfterProgram = true;
 
-    public BootloaderToolViewModel(CanBusService bus, ModuleRegistry registry)
+    public BootloaderToolViewModel(CanBusService bus, ModuleRegistry registry, Func<IDeviceModuleDescriptor, byte, FoundNode, bool> offerAddressSwitch)
     {
         _bus = bus;
+        _offerAddressSwitch = offerAddressSwitch;
         Modules = registry.Modules;
         SelectedModule = Modules.FirstOrDefault();
         Log("Gotowy.");
@@ -76,11 +81,38 @@ public partial class BootloaderToolViewModel : ObservableObject
         try
         {
             var image = FirmwareImage.LoadFromFile(FirmwareFilePath!);
+            var module = SelectedModule;
+            byte appNodeId = 0;
+            var appWasRunning = sendEnter && module is not null && TryParseNodeId(out appNodeId);
+            byte[]? uid = null;
+            string? backupPath = null;
 
-            if (sendEnter && SelectedModule is not null && TryParseNodeId(out var appNodeId))
+            if (appWasRunning)
+            {
+                // UID jest potrzebny także bez kopii: po nim rozpoznawany jest węzeł, który wrócił pod inny adres.
+                uid = (await NodeFinder.ProbeAsync(_bus, appNodeId))?.Uid;
+                if (BackupParams)
+                {
+                    backupPath = await TryBackupAsync(module!, appNodeId);
+                    if (backupPath is null && MessageBox.Show(
+                            "Nie udało się zapisać kopii parametrów węzła. Jeśli nowy obraz ma inny zestaw parametrów, " +
+                            "węzeł wystartuje z wartościami domyślnymi, a obecnych ustawień nie będzie z czego odtworzyć.\n\nWgrać mimo to?",
+                            "Kopia parametrów", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    {
+                        Log("PRZERWANO przed wgraniem. Węzeł nie został zmieniony.");
+                        return;
+                    }
+                }
+            }
+            else if (BackupParams)
+            {
+                Log("kopia parametrów pominięta: aplikacja węzła nie pracuje (bez ENTER_BOOTLOADER).");
+            }
+
+            if (appWasRunning)
             {
                 Log("ENTER_BOOTLOADER -> aplikacja...");
-                var frame = EnvelopeCodec.BuildRequest(appNodeId, SelectedModule.EnterBootloaderOpcode, 0,
+                var frame = EnvelopeCodec.BuildRequest(appNodeId, module!.EnterBootloaderOpcode, 0,
                     [CommandGuard.EnterBootloader]);
                 await _bus.SendAsync(frame);
                 await Task.Delay(300); // daj węzłowi czas na odłożony reset i start bootloadera
@@ -143,6 +175,9 @@ public partial class BootloaderToolViewModel : ObservableObject
             }
 
             Log("OK: aplikacja wgrana i zweryfikowana.");
+
+            if (GoAfterProgram && appWasRunning)
+                await FindAfterFlashAsync(module!, appNodeId, uid, backupPath);
         }
         catch (Exception ex)
         {
@@ -151,6 +186,68 @@ public partial class BootloaderToolViewModel : ObservableObject
         finally
         {
             IsFlashing = false;
+        }
+    }
+
+    /// <summary>Zapisuje parametry pracującego węzła do pliku; <c>null</c>, gdy się nie udało (powód w logu).</summary>
+    private async Task<string?> TryBackupAsync(IDeviceModuleDescriptor module, byte nodeId)
+    {
+        Log("kopia parametrów węzła...");
+        try
+        {
+            using var link = new NodeLink(_bus, nodeId);
+            var backup = await ParamBackup.ReadAsync(link, module.ModuleId, module.DeviceType, module.Parameters);
+            var path = backup.SaveTo(AppSettingsService.BackupDirectory);
+            Log($"zapisano {backup.Params.Count} parametrów (firmware {backup.Firmware}): {path}");
+            return path;
+        }
+        catch (Exception ex) when (ex is NodeRequestException or IOException or UnauthorizedAccessException)
+        {
+            Log($"kopia nieudana: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Po starcie nowego obrazu węzeł może pracować z parametrami domyślnymi, także z domyślnym adresem
+    /// (inna liczba parametrów unieważnia zapisaną konfigurację). Szukany jest więc pod oboma adresami.
+    /// </summary>
+    private async Task FindAfterFlashAsync(IDeviceModuleDescriptor module, byte oldAddress, byte[]? uid, string? backupPath)
+    {
+        Log("szukanie węzła po starcie aplikacji...");
+        var found = await NodeFinder.FindAsync(_bus, uid, module.DeviceType, [oldAddress, module.DefaultNodeId], TimeSpan.FromSeconds(10));
+        if (found is null)
+        {
+            Log($"węzeł nie odpowiada pod 0x{oldAddress:X2} ani 0x{module.DefaultNodeId:X2}. Obraz jest wgrany i zweryfikowany — sprawdź zasilanie i adres.");
+            return;
+        }
+
+        var id = found.Identity;
+        Log($"węzeł odpowiada pod 0x{found.Address:X2}, firmware {id.FwMajor}.{id.FwMinor}" + (id.BuildRevision is { } b ? $" build {b}" : ""));
+        if (backupPath is not null) await ReportDifferencesAsync(module, found.Address, backupPath);
+        if (found.Address != oldAddress) _offerAddressSwitch(module, oldAddress, found);
+    }
+
+    private async Task ReportDifferencesAsync(IDeviceModuleDescriptor module, byte address, string backupPath)
+    {
+        try
+        {
+            using var link = new NodeLink(_bus, address);
+            var plan = await ParamRestorePlan.BuildAsync(ParamBackup.Load(backupPath), link, module.Parameters);
+            if (plan.Items.Count == 0 && plan.Skipped.Count == 0)
+            {
+                Log("parametry bez zmian względem kopii.");
+                return;
+            }
+            Log($"UWAGA: parametry różne od kopii: {plan.Items.Count}, niemożliwe do odtworzenia: {plan.Skipped.Count}.");
+            foreach (var item in plan.Items)
+                Log($"   {item.Param.Name}: jest {item.CurrentValue}, w kopii {item.SavedValue}");
+            foreach (var skipped in plan.Skipped)
+                Log($"   {skipped.Entry.Name}: {skipped.Reason}");
+        }
+        catch (Exception ex) when (ex is NodeRequestException or InvalidDataException or IOException)
+        {
+            Log($"nie udało się porównać parametrów z kopią: {ex.Message}");
         }
     }
 

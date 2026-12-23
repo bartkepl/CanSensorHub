@@ -70,6 +70,25 @@ skokiem do aplikacji. Umożliwia to potwierdzenie bajtowej tożsamości obrazu
 co jest jedyną kontrolą stwierdzającą, że archiwum odpowiada temu, co pracuje
 w module.
 
+## Kopia parametrów i szukanie węzła
+
+Obraz z inną liczbą parametrów niż poprzedni unieważnia zapisaną konfigurację:
+węzeł startuje z wartościami domyślnymi, **także z domyślnym adresem**. Narzędzie
+zabezpiecza przed tym w dwóch krokach.
+
+1. **Przed wejściem w bootloader** odczytuje wszystkie parametry nieulotne i zapisuje
+   je w `%AppData%\CanSensorHub\kopie-parametrow`. Listę parametrów podaje sam węzeł
+   (`LIST_PARAMS`), więc kopia jest pełna także dla obrazu starszego niż moduł Huba.
+   Gdy odczyt się nie uda, narzędzie pyta, czy wgrywać mimo to.
+2. **Po starcie aplikacji** szuka węzła pod dotychczasowym, a potem pod domyślnym
+   adresem. Egzemplarz rozpoznaje po UID, wypisuje w logu różnice względem kopii
+   i proponuje przełączenie karty urządzenia na nowy adres.
+
+Kopia jest pomijana, gdy węzeł jest już w bootloaderze — parametry odczytuje się
+z pracującej aplikacji.
+
+To samo szukanie działa po „Przywróć domyślne” na karcie parametrów.
+
 ## Odzyskiwalność
 
 Bootloader ma trzy niezależne drogi wejścia w tryb programowania, a jedyną

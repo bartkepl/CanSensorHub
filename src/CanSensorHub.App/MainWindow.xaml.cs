@@ -34,7 +34,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var vm = new BootloaderToolViewModel(_vm.Bus, _vm.Registry);
+        var vm = new BootloaderToolViewModel(_vm.Bus, _vm.Registry, _vm.OfferAddressSwitch);
         _bootloaderWindow = new BootloaderToolWindow(vm) { Owner = this };
         _bootloaderWindow.Closed += (_, _) => _bootloaderWindow = null;
         // Independent, non-blocking tool window: unlike AddDeviceDialog this one is meant to stay open

@@ -1,3 +1,4 @@
+using CanSensorHub.Core.Nodes;
 using CanSensorHub.Core.Protocol;
 using CanSensorHub.Tools.MpccAfeCal.Node;
 

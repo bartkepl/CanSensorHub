@@ -12,7 +12,8 @@ namespace CanSensorHub.Modules.Mpswp;
 public sealed class MpswpSimulator : IDisposable
 {
     private readonly SimulatedTransport _ep;
-    private readonly byte _node;
+    private readonly byte _serial; // stała część UID: egzemplarz pozostaje ten sam po zmianie adresu
+    private volatile byte _node;
     private readonly Timer _timer;
     private readonly Dictionary<byte, double> _params;
     private readonly TimeProvider _time;
@@ -33,8 +34,9 @@ public sealed class MpswpSimulator : IDisposable
     {
         _time = time ?? TimeProvider.System;
         _start = _time.GetUtcNow();
-        _node = node;
+        _node = _serial = node;
         _params = MpswpParams.All.ToDictionary(p => p.Id, p => p.Default);
+        _params[UniversalParam.NodeId] = node;
         _ep = bus.CreateEndpoint($"MPSWP (symulator) NODE=0x{node:X2}");
         _ep.FrameReceived += OnFrame;
         _timer = new Timer(OnTick, null, TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(1000));
@@ -114,6 +116,14 @@ public sealed class MpswpSimulator : IDisposable
                 if (value < wpd.Min || value > wpd.Max) { Respond(op, arg, StatusCode.ErrOutOfRange); break; }
                 _params[arg] = value;
                 RespondOk(op, arg);
+                ApplyNodeId();
+                break;
+            case MpswpReqOp.ListParams:
+                SendStream(op, arg, MpswpParams.All.SelectMany(p => new[]
+                {
+                    p.Id, (byte)p.Type,
+                    (byte)((p.IsReadOnly ? 0 : 1) | (p.Storage == ParamStorage.NonVolatile ? 2 : 0) | (p.Calibration ? 4 : 0)),
+                }).ToArray());
                 break;
             case MpswpReqOp.ListSensors:
                 SendStream(op, arg, Enum.GetValues<MpswpSensor>().SelectMany(s => new byte[] { (byte)s, 0 }).ToArray());
@@ -128,6 +138,7 @@ public sealed class MpswpSimulator : IDisposable
                 foreach (var p in MpswpParams.All) _params[p.Id] = p.Default;
                 _calPointA.Clear();
                 RespondOk(op, arg);
+                ApplyNodeId();
                 break;
             case MpswpReqOp.GetTime:
                 var now = _time.GetUtcNow();
@@ -324,7 +335,7 @@ public sealed class MpswpSimulator : IDisposable
         // Sygnatura symulatora w miejscu UID. Nie jest to numer rzeczywistego układu — pozwala
         // odróżnić węzeł symulowany od sprzętowego w dzienniku i w panelu informacyjnym.
         BitConverter.GetBytes(0x53494Du).CopyTo(d, DeviceIdentity.OffUid);
-        BitConverter.GetBytes((uint)_node).CopyTo(d, DeviceIdentity.OffUid + 4);
+        BitConverter.GetBytes((uint)_serial).CopyTo(d, DeviceIdentity.OffUid + 4);
         BitConverter.GetBytes(0u).CopyTo(d, DeviceIdentity.OffUid + 8);
 
         BitConverter.GetBytes(MpswpInfo.DeviceType).CopyTo(d, DeviceIdentity.OffDeviceType);
@@ -332,6 +343,9 @@ public sealed class MpswpSimulator : IDisposable
         BitConverter.GetBytes(MpswpCapabilities.Mask).CopyTo(d, DeviceIdentity.OffCapabilities);
         return d;
     }
+
+    /// <summary>Jak firmware od 4.0.2: adres zmienia się od razu, a potwierdzenie wychodzi jeszcze spod starego.</summary>
+    private void ApplyNodeId() => _node = (byte)_params[UniversalParam.NodeId];
 
     private ParamDescriptor? FindParam(byte id) => MpswpParams.All.FirstOrDefault(p => p.Id == id);
 

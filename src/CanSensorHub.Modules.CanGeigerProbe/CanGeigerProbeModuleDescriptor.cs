@@ -18,6 +18,7 @@ public sealed class CanGeigerProbeModuleDescriptor : IDeviceModuleDescriptor
     public string DisplayName => "CanGeigerProbe — sonda G-M (licznik Geigera-Müllera)";
     public string ShortName => "GEIGER";
     public byte DefaultNodeId => CanGeigerProbeNodes.Default;
+    public IReadOnlyList<CanSensorHub.Core.Protocol.ParamDescriptor> Parameters => CanGeigerProbeParams.All;
     public string Summary => "STM32L432KC · tuba STS-5 · generator HV flyback · profil 2 CanBusCommon rev. 2.1";
     public bool SupportsSimulation => false;
     public ushort DeviceType => CanGeigerProbeInfo.DeviceType;

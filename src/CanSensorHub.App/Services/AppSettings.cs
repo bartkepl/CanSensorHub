@@ -27,6 +27,10 @@ internal partial class AppSettingsJsonContext : JsonSerializerContext;
 /// <summary>Persists the last connection choice and device list to %AppData%\CanSensorHub\settings.json.</summary>
 public static class AppSettingsService
 {
+    /// <summary>Katalog kopii parametrów węzłów — obok ustawień, żeby aktualizacja aplikacji ich nie usuwała.</summary>
+    public static readonly string BackupDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CanSensorHub", "kopie-parametrow");
+
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CanSensorHub", "settings.json");
 

@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.IO.Ports;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CanSensorHub.Core.Can;
 using CanSensorHub.Core.Modules;
+using CanSensorHub.Core.Nodes;
 using CanSensorHub.Core.Time;
 using CanSensorHub.Core.Tools;
 using CanSensorHub.Modules.CanGeigerProbe;
@@ -126,6 +128,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case NotifyCollectionChangedAction.Remove:
                 foreach (DeviceEntry item in e.OldItems!) TabItems.Remove(item);
                 break;
+            case NotifyCollectionChangedAction.Replace:
+                TabItems[TabItems.IndexOf(e.OldItems![0]!)] = e.NewItems![0]!;
+                break;
             case NotifyCollectionChangedAction.Reset:
                 TabItems.Clear();
                 TabItems.Add(BusMonitor);
@@ -199,12 +204,74 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void AddDeviceInstance(IDeviceModuleDescriptor descriptor, byte nodeId, string instanceName)
     {
-        var context = new DeviceModuleContext { Bus = Bus, NodeId = nodeId, InstanceName = instanceName };
-        var instance = descriptor.CreateInstance(context);
-        var entry = new DeviceEntry(descriptor, instance);
+        var entry = CreateEntry(descriptor, nodeId, instanceName);
         Devices.Add(entry);
         SelectedTabItem = entry;
         SaveSettings();
+    }
+
+    private DeviceEntry CreateEntry(IDeviceModuleDescriptor descriptor, byte nodeId, string instanceName)
+    {
+        DeviceEntry? entry = null;
+        var context = new DeviceModuleContext
+        {
+            Bus = Bus,
+            NodeId = nodeId,
+            InstanceName = instanceName,
+            FollowAddressAsync = async uid => entry is not null && await FollowAfterDefaultsAsync(entry, uid),
+        };
+        entry = new DeviceEntry(descriptor, descriptor.CreateInstance(context));
+        return entry;
+    }
+
+    /// <summary>Po LOAD_DEFAULTS: szuka węzła pod dotychczasowym i domyślnym adresem, proponuje przełączenie karty.</summary>
+    private async Task<bool> FollowAfterDefaultsAsync(DeviceEntry entry, string? uidHex)
+    {
+        var oldAddress = entry.Instance.NodeId;
+        if (oldAddress == entry.Descriptor.DefaultNodeId) return false;
+
+        var found = await NodeFinder.FindAsync(Bus, uidHex is null ? null : Convert.FromHexString(uidHex),
+            entry.Descriptor.DeviceType, [oldAddress, entry.Descriptor.DefaultNodeId], TimeSpan.FromSeconds(3));
+        if (found is null)
+        {
+            MessageBox.Show($"Po przywróceniu wartości domyślnych węzeł nie odpowiada ani pod 0x{oldAddress:X2}, " +
+                $"ani pod 0x{entry.Descriptor.DefaultNodeId:X2}.", "Wartości domyślne", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        return found.Address != oldAddress && OfferAddressSwitch(entry.Descriptor, oldAddress, found);
+    }
+
+    /// <summary>
+    /// Proponuje przestawienie karty urządzenia ze starego adresu na ten, pod którym węzeł został
+    /// znaleziony. Zwraca <c>true</c>, gdy karta została przełączona.
+    /// </summary>
+    public bool OfferAddressSwitch(IDeviceModuleDescriptor descriptor, byte oldAddress, FoundNode found)
+    {
+        var entry = Devices.FirstOrDefault(d => d.Descriptor == descriptor && d.Instance.NodeId == oldAddress);
+        if (entry is null) return false;
+
+        var certainty = found.Match == NodeMatch.ByUid
+            ? "Numer UID potwierdza, że to ten sam egzemplarz."
+            : "UID nie był wcześniej znany — zgadza się tylko typ urządzenia.";
+        var where = $"Węzeł „{entry.Instance.InstanceName}” odpowiada teraz pod adresem 0x{found.Address:X2} (poprzednio 0x{oldAddress:X2}).\n{certainty}";
+
+        if (Devices.Any(d => d != entry && d.Instance.NodeId == found.Address))
+        {
+            MessageBox.Show($"{where}\n\nInna karta używa już tego adresu, więc ta pozostaje bez zmian.",
+                "Zmiana adresu węzła", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        if (MessageBox.Show($"{where}\n\nPrzełączyć kartę na nowy adres? Trwające nagrywanie CSV zostanie zakończone.",
+                "Zmiana adresu węzła", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return false;
+
+        var index = Devices.IndexOf(entry);
+        if (index < 0) return false; // kartę zamknięto, gdy pytanie było otwarte
+        entry.Instance.Dispose();
+        var replacement = CreateEntry(descriptor, found.Address, entry.Instance.InstanceName);
+        Devices[index] = replacement;
+        SelectedTabItem = replacement;
+        SaveSettings();
+        return true;
     }
 
     /// <summary>Kontekst dla narzędzia: wspólna magistrala i migawka dodanych urządzeń w chwili zapytania.</summary>

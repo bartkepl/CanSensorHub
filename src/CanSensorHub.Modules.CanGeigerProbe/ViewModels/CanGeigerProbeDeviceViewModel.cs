@@ -21,6 +21,8 @@ namespace CanSensorHub.Modules.CanGeigerProbe.ViewModels;
 /// </summary>
 public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceModuleInstance
 {
+    private readonly Func<string?, Task<bool>>? _followAddress;
+
     public CanGeigerProbeDeviceClient Client { get; }
     public byte NodeId => Client.NodeId;
     public string InstanceName { get; }
@@ -34,6 +36,7 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
 
     public CanGeigerProbeDeviceViewModel(DeviceModuleContext context)
     {
+        _followAddress = context.FollowAddressAsync;
         InstanceName = context.InstanceName;
         _headerText = $"{InstanceName} (NODE=0x{context.NodeId:X2})";
 
@@ -309,6 +312,8 @@ public partial class CanGeigerProbeDeviceViewModel : ObservableObject, IDeviceMo
         if (MessageBox.Show("Przywrócić domyślne wartości wszystkich parametrów na urządzeniu?", "Wartości domyślne",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         await Client.LoadDefaultsAsync();
+        // NODE_ID też wraca do wartości domyślnej — część węzłów stosuje go od razu.
+        if (_followAddress is not null && await _followAddress(UidText == "—" ? null : UidText)) return;
         await ReadAllParamsAsync();
     }
 

@@ -12,6 +12,7 @@ public sealed class MpccModuleDescriptor : IDeviceModuleDescriptor
     public string DisplayName => "MPCC — MIL_PSU_CAN (monitoring pakietu bateryjnego)";
     public string ShortName => "MPCC";
     public byte DefaultNodeId => MpccNodes.Default;
+    public IReadOnlyList<CanSensorHub.Core.Protocol.ParamDescriptor> Parameters => MpccParams.All;
     public string Summary => "STM32L432 · 7× ADC + STS31 + RTC · wyjście open-drain · OLED";
     public bool SupportsSimulation => true;
     public ushort DeviceType => 0x0002;

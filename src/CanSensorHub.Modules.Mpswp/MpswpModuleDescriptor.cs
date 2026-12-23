@@ -12,6 +12,7 @@ public sealed class MpswpModuleDescriptor : IDeviceModuleDescriptor
     public string DisplayName => "MPSWP — WeatherStationCan (polowy sensor warunków pogodowych)";
     public string ShortName => "MPSWP";
     public byte DefaultNodeId => MpswpNodes.Default;
+    public IReadOnlyList<CanSensorHub.Core.Protocol.ParamDescriptor> Parameters => MpswpParams.All;
     public string Summary => "STM32L432 · 9× czujników I2C, fuzja ważona · AS3935 wyładowania · RTC";
     public bool SupportsSimulation => true;
     public ushort DeviceType => MpswpInfo.DeviceType;
