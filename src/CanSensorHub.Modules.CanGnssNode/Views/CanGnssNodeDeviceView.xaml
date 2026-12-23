@@ -16,28 +16,23 @@
         </CollectionViewSource>
         <Style TargetType="GroupBox" BasedOn="{StaticResource {x:Type GroupBox}}">
             <Setter Property="Margin" Value="4" />
-            <Setter Property="Padding" Value="8" />
         </Style>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,4" />
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Margin" Value="4,2" />
         </Style>
-        <Style TargetType="TextBox">
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Margin" Value="4,2" />
-            <Setter Property="Padding" Value="3,1" />
             <Setter Property="MinWidth" Value="90" />
         </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Margin" Value="4,4" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style TargetType="ComboBox">
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="Margin" Value="4,2" />
             <Setter Property="MinWidth" Value="140" />
         </Style>
-        <Style x:Key="ErrFlagCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
+        <Style x:Key="ErrFlagCheckBox" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Margin" Value="4,4" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSet}" Value="True">
@@ -184,7 +179,7 @@
             <DockPanel Margin="8">
                 <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Warning}" Padding="10,6" Margin="0,0,0,8" CornerRadius="4"
                         Visibility="{Binding HasFirmwareCompatWarning, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding FirmwareCompatWarning}" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding FirmwareCompatWarning}" FontWeight="Bold" Foreground="{DynamicResource Brush.OnWarning}" TextWrapping="Wrap" />
                 </Border>
 
                 <GroupBox DockPanel.Dock="Top" Header="Informacje o urządzeniu (GET__INFO)" Margin="0,0,0,8">
@@ -248,7 +243,7 @@
                                     <TextBlock Text="{Binding Name}" FontSize="12" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding DisplayValue}" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"
                                                Foreground="{DynamicResource Brush.Fg}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Unit}" FontSize="12" Opacity="0.6" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding Unit}" FontSize="12" Opacity="0.7" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -339,12 +334,12 @@
                                 <StackPanel>
                                     <Canvas Width="280" Height="280" HorizontalAlignment="Left">
                                         <!-- okręgi elewacji 0/30/60° (statyczne — geometria stała, patrz SkyPlotGeometry) -->
-                                        <Ellipse Canvas.Left="24" Canvas.Top="24" Width="232" Height="232" Stroke="{DynamicResource Brush.Border}" StrokeThickness="1" Fill="Transparent" />
-                                        <Ellipse Canvas.Left="62.67" Canvas.Top="62.67" Width="154.67" Height="154.67" Stroke="{DynamicResource Brush.Border}" StrokeThickness="1" Fill="Transparent" />
-                                        <Ellipse Canvas.Left="101.33" Canvas.Top="101.33" Width="77.33" Height="77.33" Stroke="{DynamicResource Brush.Border}" StrokeThickness="1" Fill="Transparent" />
-                                        <TextBlock Canvas.Left="144" Canvas.Top="26" Text="0°" FontSize="9" Opacity="0.6" />
-                                        <TextBlock Canvas.Left="144" Canvas.Top="64.67" Text="30°" FontSize="9" Opacity="0.6" />
-                                        <TextBlock Canvas.Left="144" Canvas.Top="103.33" Text="60°" FontSize="9" Opacity="0.6" />
+                                        <Ellipse Canvas.Left="24" Canvas.Top="24" Width="232" Height="232" Stroke="{DynamicResource Brush.ControlBorder}" StrokeThickness="1" Fill="Transparent" />
+                                        <Ellipse Canvas.Left="62.67" Canvas.Top="62.67" Width="154.67" Height="154.67" Stroke="{DynamicResource Brush.ControlBorder}" StrokeThickness="1" Fill="Transparent" />
+                                        <Ellipse Canvas.Left="101.33" Canvas.Top="101.33" Width="77.33" Height="77.33" Stroke="{DynamicResource Brush.ControlBorder}" StrokeThickness="1" Fill="Transparent" />
+                                        <TextBlock Canvas.Left="144" Canvas.Top="26" Text="0°" FontSize="9" Opacity="0.7" />
+                                        <TextBlock Canvas.Left="144" Canvas.Top="64.67" Text="30°" FontSize="9" Opacity="0.7" />
+                                        <TextBlock Canvas.Left="144" Canvas.Top="103.33" Text="60°" FontSize="9" Opacity="0.7" />
                                         <Ellipse Canvas.Left="137" Canvas.Top="137" Width="6" Height="6" Fill="{DynamicResource Brush.Fg}" Opacity="0.6" />
 
                                         <!-- maska elewacji (GNSS_ELEV_MASK, dynamiczna) -->
@@ -353,8 +348,8 @@
                                                  Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1" StrokeDashArray="3,3" Fill="Transparent" Opacity="0.55" />
 
                                         <!-- krzyż N/E, etykiety -->
-                                        <Line X1="140" Y1="4" X2="140" Y2="276" Stroke="{DynamicResource Brush.Border}" />
-                                        <Line X1="4" Y1="140" X2="276" Y2="140" Stroke="{DynamicResource Brush.Border}" />
+                                        <Line X1="140" Y1="4" X2="140" Y2="276" Stroke="{DynamicResource Brush.ControlBorder}" />
+                                        <Line X1="4" Y1="140" X2="276" Y2="140" Stroke="{DynamicResource Brush.ControlBorder}" />
                                         <TextBlock Canvas.Left="135" Canvas.Top="2" Text="N" FontWeight="Bold" />
                                         <TextBlock Canvas.Left="262" Canvas.Top="132" Text="E" FontWeight="Bold" />
 
@@ -385,7 +380,7 @@
                                             <Run Text="⬤" Foreground="{DynamicResource Brush.Warning}" /><Run Text=" 25–35   " />
                                             <Run Text="⬤" Foreground="{DynamicResource Brush.Danger}" /><Run Text=" &lt;25 dB-Hz" />
                                         </TextBlock>
-                                        <TextBlock Text="Obwódka = UŻYTY. Linia przerywana = maska elewacji (GNSS_ELEV_MASK)." Opacity="0.6" FontSize="11" />
+                                        <TextBlock Text="Obwódka = UŻYTY. Linia przerywana = maska elewacji (GNSS_ELEV_MASK)." Opacity="0.7" FontSize="11" />
                                     </StackPanel>
                                 </StackPanel>
                             </GroupBox>
@@ -427,7 +422,7 @@
                         </ItemsControl>
                     </Grid>
 
-                    <Expander Header="{Binding GnssSatelliteRows.Count, StringFormat='Tabela satelitów ({0}) ▾'}" Margin="0,16,0,0">
+                    <Expander Header="{Binding GnssSatelliteRows.Count}" HeaderStringFormat="Tabela satelitów ({0})" Margin="0,16,0,0">
                         <DataGrid ItemsSource="{Binding GnssSatelliteRows}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,8,0,0">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="System" Binding="{Binding SystemDisplay}" SortMemberPath="SystemName" Width="140" />
@@ -451,7 +446,7 @@
                         </DataGrid>
                     </Expander>
 
-                    <Expander Header="Panel łącza i konfiguracji (GET__GNSS__INFO) ▾" Margin="0,8,0,0">
+                    <Expander Header="Panel łącza i konfiguracji (GET__GNSS__INFO)" Margin="0,8,0,0">
                         <StackPanel Margin="0,8,0,0">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                 <TextBlock Text="{Binding GnssCfgBaudText, StringFormat='Prędkość: {0}'}" Margin="0,0,20,0" FontFamily="Consolas" />
@@ -552,7 +547,7 @@
                                         <Button Grid.Column="3" Content="Zapisz" Command="{Binding WriteCommand}" IsEnabled="{Binding IsReadOnly, Converter={StaticResource InverseBool}}" />
                                         <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" FontFamily="Consolas" Opacity="0.8"
                                                    Visibility="{Binding IsUnixDate, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0" />
-                                        <TextBlock Grid.Column="5" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.6"
+                                        <TextBlock Grid.Column="5" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.7"
                                                    TextWrapping="Wrap" Margin="8,0,0,0" />
                                     </Grid>
                                 </Border>
@@ -692,7 +687,7 @@
                 </StackPanel>
                 <Border Background="{DynamicResource Brush.Danger}" Padding="10,6" Margin="0,0,0,8" CornerRadius="4"
                         Visibility="{Binding IsCritical, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="KRYTYCZNY BŁĄD!" FontWeight="Bold" Foreground="White" FontSize="14" />
+                    <TextBlock Text="KRYTYCZNY BŁĄD!" FontWeight="Bold" Foreground="{DynamicResource Brush.OnDanger}" FontSize="14" />
                 </Border>
                 <Grid>
                     <Grid.ColumnDefinitions>

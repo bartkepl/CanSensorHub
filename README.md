@@ -49,10 +49,12 @@ src/
   CanSensorHub.Mcp/               serwer MCP dla asystenta (odczyt magistrali, tylko 127.0.0.1);
                                     wyłączalny z buildu (-p:WithMcp=false / -NoMcp)
 
+  CanSensorHub.Ui/                kolory wykresów zgodne z motywem, wspólne dla modułów i narzędzi
+
   CanSensorHub.App/               powłoka WPF (uruchamialna)
     MainWindow.xaml                pasek połączenia, zakładki urządzeń, Monitor magistrali
     Views/AddDeviceDialog.xaml     dodawanie urządzenia (typ modułu + adres NODE)
-    Themes/                        jasny/ciemny motyw — podąża za ustawieniem Windows
+    Themes/                        kolory motywu jasnego i ciemnego oraz style kontrolek (ADR 0008)
     Services/                      trwałość ustawień (%AppData%\CanSensorHub)
 ```
 

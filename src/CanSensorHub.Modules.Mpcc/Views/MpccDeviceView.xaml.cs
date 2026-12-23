@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using CanSensorHub.Modules.Mpcc.ViewModels;
+using CanSensorHub.Ui;
 
 namespace CanSensorHub.Modules.Mpcc.Views;
 
@@ -44,6 +45,8 @@ public partial class MpccDeviceView : UserControl
         VoltagePlot.Plot.Axes.Left.Label.Text = "Napięcie [V]";
         SetupHover(TempPlot);
         SetupHover(VoltagePlot);
+        ChartTheme.Attach(TempPlot, () => Redraw(ChartTarget.Temp));
+        ChartTheme.Attach(VoltagePlot, () => Redraw(ChartTarget.Voltage));
 
         DataContextChanged += (_, e) =>
         {
@@ -111,7 +114,7 @@ public partial class MpccDeviceView : UserControl
         {
             if (!series.IsChecked || !_buffers.TryGetValue(series.Key, out var buf) || buf.Xs.Count == 0) continue;
             var scatter = plot.Plot.Add.Scatter(buf.Xs.ToArray(), buf.Ys.ToArray());
-            scatter.Color = ScottPlot.Color.FromHex(series.ColorHex);
+            scatter.Color = ChartTheme.Series(series.ColorHex);
             // An averaged channel and its sensor reading share a color (same measurement), so the line
             // style is what tells them apart: solid for the average, dashed with sample markers for the
             // on-demand sensor reading. The legend swatch in the XAML mirrors this.

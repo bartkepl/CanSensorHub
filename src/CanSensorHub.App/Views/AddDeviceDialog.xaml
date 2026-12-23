@@ -7,7 +7,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Dodaj urządzenie" Width="460" SizeToContent="Height" WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}">
+        ResizeMode="NoResize" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}" FontSize="13">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -37,7 +37,7 @@
 
         <StackPanel Grid.Row="7" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="Anuluj" Width="90" Margin="4,0" Click="OnCancel" />
-            <Button Content="Dodaj" Width="90" Margin="4,0" Click="OnAdd" IsDefault="True" />
+            <Button Content="Dodaj" Width="90" Margin="4,0" Click="OnAdd" IsDefault="True" Style="{StaticResource PrimaryButton}" />
         </StackPanel>
     </Grid>
 </Window>

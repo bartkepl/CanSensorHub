@@ -85,3 +85,11 @@ osobnego projektu narzędzia, nie do modułu
 Deskryptor rejestruje się w `MainViewModel`, obok modułów istniejących.
 `ModuleRegistry` udostępnia go w oknie dodawania urządzenia; lista jest zamknięta,
 więc adres węzła podaje operator, a typ modułu wybiera z katalogu.
+
+## Wygląd widoku
+
+Widok używa kolorów `{DynamicResource Brush.*}` i stylów z `Themes/Controls.xaml`
+powłoki; dzięki temu działa w motywie jasnym i ciemnym. Lokalny styl domyślny
+musi mieć `BasedOn="{StaticResource {x:Type …}}"`, a wykres ScottPlot rejestruje
+się przez `ChartTheme.Attach` z projektu `CanSensorHub.Ui`
+([ADR 0008](adr/0008-motyw-jasny-i-ciemny.md)).

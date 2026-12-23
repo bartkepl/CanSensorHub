@@ -7,7 +7,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Odtwórz parametry z kopii" Width="860" Height="600" MinWidth="640" MinHeight="420"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}" FontSize="13">
     <Window.Resources>
         <!-- Komunikat zajmuje miejsce tylko wtedy, gdy ma treść. -->
         <Style x:Key="Message" TargetType="TextBlock">
@@ -22,14 +22,14 @@
         <StackPanel DockPanel.Dock="Top">
             <DockPanel Margin="0,0,0,6">
                 <TextBlock Text="Kopia:" VerticalAlignment="Center" Width="120" />
-                <Button DockPanel.Dock="Right" Content="Przeglądaj…" Command="{Binding BrowseCommand}" Padding="10,4" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="Przeglądaj…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
                 <TextBlock Text="{Binding BackupText}" VerticalAlignment="Center" TextWrapping="Wrap" />
             </DockPanel>
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Węzeł aplikacji:" VerticalAlignment="Center" Width="120" />
                 <TextBox Text="{Binding NodeIdText, UpdateSourceTrigger=PropertyChanged}" Width="100"
                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
-                <Button Content="Porównaj" Command="{Binding CompareCommand}" Padding="10,4" Margin="8,0,0,0" />
+                <Button Content="Porównaj" Command="{Binding CompareCommand}" Margin="8,0,0,0" />
                 <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="Bold" />
             </StackPanel>
             <TextBlock Text="{Binding Warning}" Style="{StaticResource Message}" Foreground="{DynamicResource Brush.Warning}" />
@@ -42,8 +42,8 @@
             <TextBlock Text="{Binding Success}" Style="{StaticResource Message}" Foreground="{DynamicResource Brush.Success}" />
             <TextBlock Text="{Binding Error}" Style="{StaticResource Message}" Foreground="{DynamicResource Brush.Danger}" />
             <DockPanel Margin="0,12,0,0">
-                <Button DockPanel.Dock="Right" Content="Zamknij" IsCancel="True" Click="OnClose" Padding="14,6" Margin="8,0,0,0" />
-                <Button DockPanel.Dock="Right" Content="{Binding ApplyLabel}" Command="{Binding ApplyCommand}" Padding="14,6" FontWeight="Bold" Margin="16,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="Zamknij" IsCancel="True" Click="OnClose" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="{Binding ApplyLabel}" Command="{Binding ApplyCommand}" Style="{StaticResource PrimaryButton}" Margin="16,0,0,0" />
                 <ProgressBar Value="{Binding Progress, Mode=OneWay}" Minimum="0" Maximum="100" Height="18" />
             </DockPanel>
         </StackPanel>

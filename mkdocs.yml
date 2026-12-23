@@ -59,6 +59,7 @@ nav:
       - 0005 Sekwencja zapisu kalibracji: adr/0005-sekwencja-zapisu-kalibracji.md
       - 0006 Raport HTML i PDF: adr/0006-raport-html-pdf-przez-chromium.md
       - 0007 Lokalny serwer MCP: adr/0007-lokalny-serwer-mcp.md
+      - 0008 Motyw jasny i ciemny: adr/0008-motyw-jasny-i-ciemny.md
 
 markdown_extensions:
   - admonition

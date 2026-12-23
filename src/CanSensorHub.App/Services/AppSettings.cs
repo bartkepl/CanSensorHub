@@ -19,6 +19,8 @@ public sealed class AppSettings
     public List<DeviceSettingsEntry> Devices { get; set; } = [];
     /// <summary>Okres nadawania SET_TIME_SYNC z Huba (BusTimeSyncService.PeriodSeconds); 0 = wyłączone (domyślne).</summary>
     public int TimeSyncPeriodSeconds { get; set; }
+    [JsonConverter(typeof(JsonStringEnumConverter<AppTheme>))]
+    public AppTheme Theme { get; set; }
 }
 
 [JsonSerializable(typeof(AppSettings))]

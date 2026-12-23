@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CanSensorHub.Core\CanSensorHub.Core.csproj" />
+    <ProjectReference Include="..\CanSensorHub.Ui\CanSensorHub.Ui.csproj" />
   </ItemGroup>
 
   <ItemGroup>

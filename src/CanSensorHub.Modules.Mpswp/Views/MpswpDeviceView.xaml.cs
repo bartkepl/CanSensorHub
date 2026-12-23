@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using CanSensorHub.Modules.Mpswp.ViewModels;
+using CanSensorHub.Ui;
 
 namespace CanSensorHub.Modules.Mpswp.Views;
 
@@ -61,6 +62,11 @@ public partial class MpswpDeviceView : UserControl
         LightningPlot.Plot.Axes.Bottom.Label.Text = timeAxisLabel;
         LightningPlot.Plot.Axes.Left.Label.Text = "Odległość wyładowania [km]";
         foreach (var plot in new[] { TempPlot, HumPlot, PressPlot, AirPlot, LightningPlot }) SetupHover(plot);
+        ChartTheme.Attach(TempPlot, () => Redraw(ChartTarget.Temp));
+        ChartTheme.Attach(HumPlot, () => Redraw(ChartTarget.Hum));
+        ChartTheme.Attach(PressPlot, () => Redraw(ChartTarget.Press));
+        ChartTheme.Attach(AirPlot, () => Redraw(ChartTarget.Air));
+        ChartTheme.Attach(LightningPlot, RedrawLightning);
 
         DataContextChanged += (_, e) =>
         {
@@ -149,9 +155,9 @@ public partial class MpswpDeviceView : UserControl
 
         // Yellow had barely any contrast against a light background — swapped for a low→high energy
         // progression (blue/orange/red) that reads clearly on both light and dark theme.
-        AddBucket(low, "Energia: niska", ScottPlot.Colors.Blue);
-        AddBucket(mid, "Energia: średnia", ScottPlot.Colors.Orange);
-        AddBucket(high, "Energia: wysoka", ScottPlot.Colors.Red);
+        AddBucket(low, "Energia: niska", ChartTheme.Series("#0000FF"));
+        AddBucket(mid, "Energia: średnia", ChartTheme.Series("#FFA500"));
+        AddBucket(high, "Energia: wysoka", ChartTheme.Series("#FF0000"));
 
         LightningPlot.Plot.Axes.AutoScale();
         if (!_lightningLegendShown)
@@ -198,7 +204,7 @@ public partial class MpswpDeviceView : UserControl
         {
             if (!series.IsChecked || !_buffers.TryGetValue(series.Key, out var buf) || buf.Xs.Count == 0) continue;
             var scatter = plot.Plot.Add.Scatter(buf.Xs.ToArray(), buf.Ys.ToArray());
-            scatter.Color = ScottPlot.Color.FromHex(series.ColorHex);
+            scatter.Color = ChartTheme.Series(series.ColorHex);
             // Averages: bold line without markers — the continuous reference. Sensors: thin line with a
             // marker per sample, since polled readings are sparse. The legend swatch in the XAML mirrors this.
             if (series.IsAverage)

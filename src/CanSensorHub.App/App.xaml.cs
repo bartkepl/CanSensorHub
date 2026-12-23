@@ -25,7 +25,7 @@ public partial class App : Application
             ex.SetObserved(); // don't let a background task's exception take the whole process down
         };
 
-        ThemeService.Initialize();
+        ThemeService.Initialize(AppSettingsService.Load().Theme);
 
         _mainViewModel = new MainViewModel();
         var window = new MainWindow { DataContext = _mainViewModel };

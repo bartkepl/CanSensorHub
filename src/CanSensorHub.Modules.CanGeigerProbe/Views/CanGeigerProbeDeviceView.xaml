@@ -15,28 +15,23 @@
         </CollectionViewSource>
         <Style TargetType="GroupBox" BasedOn="{StaticResource {x:Type GroupBox}}">
             <Setter Property="Margin" Value="4" />
-            <Setter Property="Padding" Value="8" />
         </Style>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,4" />
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Margin" Value="4,2" />
         </Style>
-        <Style TargetType="TextBox">
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Margin" Value="4,2" />
-            <Setter Property="Padding" Value="3,1" />
             <Setter Property="MinWidth" Value="90" />
         </Style>
-        <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Margin" Value="4,4" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style TargetType="ComboBox">
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="Margin" Value="4,2" />
             <Setter Property="MinWidth" Value="140" />
         </Style>
-        <Style x:Key="ErrFlagCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
+        <Style x:Key="ErrFlagCheckBox" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Margin" Value="4,4" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSet}" Value="True">
@@ -53,7 +48,7 @@
             <DockPanel Margin="8">
                 <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Warning}" Padding="10,6" Margin="0,0,0,8" CornerRadius="4"
                         Visibility="{Binding HasFirmwareCompatWarning, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding FirmwareCompatWarning}" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding FirmwareCompatWarning}" FontWeight="Bold" Foreground="{DynamicResource Brush.OnWarning}" TextWrapping="Wrap" />
                 </Border>
 
                 <GroupBox DockPanel.Dock="Top" Header="Informacje o urządzeniu (GET__INFO)" Margin="0,0,0,8">
@@ -117,7 +112,7 @@
                                     <TextBlock Text="{Binding Name}" FontSize="12" Opacity="0.7" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding DisplayValue}" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"
                                                Foreground="{DynamicResource Brush.Fg}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Unit}" FontSize="12" Opacity="0.6" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding Unit}" FontSize="12" Opacity="0.7" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -235,7 +230,7 @@
                                         <Button Grid.Column="3" Content="Zapisz" Command="{Binding WriteCommand}" IsEnabled="{Binding IsReadOnly, Converter={StaticResource InverseBool}}" />
                                         <TextBlock Grid.Column="4" Text="{Binding DateText}" VerticalAlignment="Center" FontFamily="Consolas" Opacity="0.8"
                                                    Visibility="{Binding IsUnixDate, Converter={StaticResource BoolToVis}}" Margin="8,0,0,0" />
-                                        <TextBlock Grid.Column="5" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.6"
+                                        <TextBlock Grid.Column="5" Text="{Binding Description}" VerticalAlignment="Center" Opacity="0.7"
                                                    TextWrapping="Wrap" Margin="8,0,0,0" />
                                     </Grid>
                                 </Border>
@@ -338,7 +333,7 @@
                 </StackPanel>
                 <Border Background="{DynamicResource Brush.Danger}" Padding="10,6" Margin="0,0,0,8" CornerRadius="4"
                         Visibility="{Binding IsCritical, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="KRYTYCZNY BŁĄD!" FontWeight="Bold" Foreground="White" FontSize="14" />
+                    <TextBlock Text="KRYTYCZNY BŁĄD!" FontWeight="Bold" Foreground="{DynamicResource Brush.OnDanger}" FontSize="14" />
                 </Border>
                 <Grid>
                     <Grid.ColumnDefinitions>

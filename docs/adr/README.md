@@ -17,3 +17,4 @@ nie zna ograniczenia, które ją wymusiło.
 | [0005](0005-sekwencja-zapisu-kalibracji.md) | Zapis współczynników: blokada zdejmowana tylko w RAM, jeden `SAVE_CONFIG`, wycofanie bez zapisu | przyjęta |
 | [0006](0006-raport-html-pdf-przez-chromium.md) | Raport HTML z wykresem SVG; PDF z tego samego HTML przez Chrome albo Edge bez okna, bez nowych zależności | przyjęta |
 | [0007](0007-lokalny-serwer-mcp.md) | Lokalny serwer MCP w procesie Huba (HTTP na 127.0.0.1, token); zapis i wgrywanie za potwierdzeniem w Hubie | przyjęta |
+| [0008](0008-motyw-jasny-i-ciemny.md) | Motyw jasny i ciemny z własnymi stylami wszystkich kontrolek; wybór „Jak Windows / Jasny / Ciemny” | przyjęta |

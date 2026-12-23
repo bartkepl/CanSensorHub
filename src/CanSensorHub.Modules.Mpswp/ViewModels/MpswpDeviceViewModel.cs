@@ -376,7 +376,8 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
     /// One color per SENSOR, identical on every plot: several sensors measure the same quantity (up to
     /// nine temperature curves), so a per-quantity color would not tell them apart, while a per-sensor
     /// color lets e.g. SHT45's temperature and humidity curves be matched at a glance. Tableau 10 order,
-    /// readable on the white plot background; gray is left out as too close to the black averages.
+    /// readable on the light plot background (ChartTheme brightens them on the dark one); gray is left out
+    /// as too close to the averages.
     /// </summary>
     private static readonly IReadOnlyDictionary<MpswpSensor, string> SensorColors = new Dictionary<MpswpSensor, string>
     {
@@ -392,7 +393,7 @@ public partial class MpswpDeviceViewModel : ObservableObject, IDeviceModuleInsta
     };
 
     /// <summary>
-    /// Averages are black — the fused curve is the reference the sensor curves are read against. The
+    /// Averages are black (drawn in the text color, so white in the dark theme) — the fused curve is the reference the sensor curves are read against. The
     /// air-quality plot is the exception: it carries three averages and no sensor curves, so black for
     /// all three would make them indistinguishable.
     /// </summary>

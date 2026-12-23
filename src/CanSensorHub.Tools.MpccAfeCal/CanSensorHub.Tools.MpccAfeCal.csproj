@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CanSensorHub.Core\CanSensorHub.Core.csproj" />
+    <ProjectReference Include="..\CanSensorHub.Ui\CanSensorHub.Ui.csproj" />
     <ProjectReference Include="..\CanSensorHub.Metrology\CanSensorHub.Metrology.csproj" />
     <ProjectReference Include="..\CanSensorHub.Modules.Mpcc\CanSensorHub.Modules.Mpcc.csproj" />
   </ItemGroup>

@@ -95,8 +95,10 @@ internal partial class AfeCalSettingsJson : JsonSerializerContext;
 /// <summary>Trwałość ustawień w <c>%AppData%\CanSensorHub\tools\mpcc-afe-cal.json</c>.</summary>
 public static class AfeCalSettingsStore
 {
-    public static string DataDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CanSensorHub");
+    // Ta sama zmienna co w powłoce: próby nie mogą zmieniać ustawień ani raportów użytkownika.
+    public static string DataDirectory { get; } =
+        Environment.GetEnvironmentVariable("CANSENSORHUB_DATA") is { Length: > 0 } custom ? custom : Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CanSensorHub");
 
     private static string FilePath => Path.Combine(DataDirectory, "tools", "mpcc-afe-cal.json");
 

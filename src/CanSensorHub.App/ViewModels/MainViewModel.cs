@@ -18,6 +18,7 @@ using CanSensorHub.App.Services;
 namespace CanSensorHub.App.ViewModels;
 
 public sealed record TransportKindOption(string Key, string Label);
+public sealed record ThemeOption(AppTheme Theme, string Label);
 
 /// <summary>
 /// Shell view model: owns the single shared <see cref="CanBusService"/> connection (the app's core
@@ -57,6 +58,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
         new("Simulated", "Symulator (bez sprzętu)"),
         new("Slcan", "Adapter WeAct USB2CANFDV1 (slcan)"),
     ];
+
+    public IReadOnlyList<ThemeOption> ThemeOptions { get; } =
+        [new(AppTheme.System, "Jak Windows"), new(AppTheme.Light, "Jasny"), new(AppTheme.Dark, "Ciemny")];
+
+    [ObservableProperty] private AppTheme _selectedTheme;
+
+    partial void OnSelectedThemeChanged(AppTheme value)
+    {
+        ThemeService.SetTheme(value);
+        SaveSettings();
+    }
 
     [ObservableProperty] private ObservableCollection<string> _availablePorts = [];
 
@@ -119,6 +131,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedPort = settings.Port ?? AvailablePorts.FirstOrDefault();
         SelectedBitrate = AvailableBitrates.Contains(settings.Bitrate) ? settings.Bitrate : 500000;
         _pendingDevices = settings.Devices;
+        _selectedTheme = settings.Theme; // pole, nie właściwość: motyw nadał już App.OnStartup
         BusTime.PeriodSeconds = settings.TimeSyncPeriodSeconds;
 #if WITH_MCP
         Mcp = new Mcp.McpViewModel(this);
@@ -319,6 +332,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 InstanceName = d.Instance.InstanceName,
             }).ToList(),
             TimeSyncPeriodSeconds = BusTime.PeriodSeconds,
+            Theme = SelectedTheme,
         });
     }
 

@@ -8,14 +8,7 @@
         d:DataContext="{d:DesignInstance vm:MainViewModel}"
         mc:Ignorable="d"
         Title="CanSensorHub — centrum obsługi czujników CAN" Height="800" Width="1300"
-        Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}">
-    <Window.Resources>
-        <Style TargetType="Button" x:Key="ToolbarButton">
-            <Setter Property="Padding" Value="10,4" />
-            <Setter Property="Margin" Value="4,0" />
-        </Style>
-    </Window.Resources>
-
+        Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}" FontSize="13">
     <DockPanel>
         <!-- ===================== Status bar ===================== -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Panel}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0">
@@ -35,25 +28,25 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
                     <TextBlock Text="Połączenie:" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <ComboBox ItemsSource="{Binding TransportKinds}" DisplayMemberPath="Label" SelectedValuePath="Key"
-                              SelectedValue="{Binding SelectedTransportKind}" Width="230" Margin="0,0,10,0"
+                              SelectedValue="{Binding SelectedTransportKind}" Width="260" Margin="0,0,10,0"
                               IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBool}}" />
 
                     <TextBlock Text="Port:" VerticalAlignment="Center" Margin="0,0,4,0"
                                Visibility="{Binding IsSlcanMode, Converter={StaticResource BoolToVis}}" />
-                    <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" Width="90" Margin="0,0,4,0"
+                    <ComboBox ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" Width="100" Margin="0,0,4,0"
                               Visibility="{Binding IsSlcanMode, Converter={StaticResource BoolToVis}}"
                               IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBool}}" />
-                    <Button Content="⟳" ToolTip="Odśwież listę portów COM" Command="{Binding RefreshPortsCommand}" Style="{StaticResource ToolbarButton}"
+                    <Button Content="⟳" ToolTip="Odśwież listę portów COM" Command="{Binding RefreshPortsCommand}" Margin="4,0"
                             Visibility="{Binding IsSlcanMode, Converter={StaticResource BoolToVis}}" />
 
                     <TextBlock Text="Bitrate:" VerticalAlignment="Center" Margin="10,0,4,0"
                                Visibility="{Binding IsSlcanMode, Converter={StaticResource BoolToVis}}" />
-                    <ComboBox ItemsSource="{Binding AvailableBitrates}" SelectedItem="{Binding SelectedBitrate}" Width="90" Margin="0,0,10,0"
+                    <ComboBox ItemsSource="{Binding AvailableBitrates}" SelectedItem="{Binding SelectedBitrate}" Width="110" Margin="0,0,10,0"
                               Visibility="{Binding IsSlcanMode, Converter={StaticResource BoolToVis}}"
                               IsEnabled="{Binding IsConnected, Converter={StaticResource InverseBool}}" />
 
-                    <Button Content="Połącz" Command="{Binding ConnectCommand}" Style="{StaticResource ToolbarButton}" />
-                    <Button Content="Rozłącz" Command="{Binding DisconnectCommand}" Style="{StaticResource ToolbarButton}" />
+                    <Button Content="Połącz" Command="{Binding ConnectCommand}" Margin="4,0" Style="{StaticResource PrimaryButton}" />
+                    <Button Content="Rozłącz" Command="{Binding DisconnectCommand}" Margin="4,0" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
                     <Ellipse Width="10" Height="10" Margin="0,0,4,0" VerticalAlignment="Center"
@@ -67,14 +60,14 @@
                     <TextBlock Text="Czas magistrali, okres (s, 0=wył.):" VerticalAlignment="Center" Margin="0,0,4,0"
                                ToolTip="Hub nadaje SET_TIME_SYNC (ARG=host) co tyle sekund, ustępując węzłowi wzorcowemu z fixem. 0 = wyłączone (domyślnie).&#10;Uwaga: MPCC i MPSWP (rewizja 2.0) przyjmują każdą taką ramkę bez stosowania reguły wyboru źródła." />
                     <TextBox Text="{Binding BusTime.PeriodSeconds, UpdateSourceTrigger=PropertyChanged}" Width="50" Margin="0,0,8,0" />
-                    <Button Content="Synchronizuj teraz" Command="{Binding SyncTimeNowCommand}" Style="{StaticResource ToolbarButton}" />
+                    <Button Content="Synchronizuj teraz" Command="{Binding SyncTimeNowCommand}" Margin="4,0" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2">
-                    <Button Content="+ Dodaj urządzenie..." Command="{Binding AddDeviceCommand}" Margin="0,0,0,0" Padding="10,4"
+                    <Button Content="Dodaj urządzenie..." Command="{Binding AddDeviceCommand}" Style="{StaticResource PrimaryButton}"
                             IsEnabled="{Binding IsConnected}" />
-                    <Button Content="Bootloader..." Click="OnOpenBootloaderTool" Margin="8,0,0,0" Padding="10,4" />
+                    <Button Content="Bootloader..." Click="OnOpenBootloaderTool" Margin="8,0,0,0" />
                     <!-- Narzędzia serwisowe z zestawów CanSensorHub.Tools.*; przycisk znika, gdy build ich nie zawiera. -->
-                    <Button x:Name="ToolsButton" Content="Narzędzia ▾" Click="OnOpenToolsMenu" Margin="8,0,0,0" Padding="10,4"
+                    <Button x:Name="ToolsButton" Content="Narzędzia ▾" Click="OnOpenToolsMenu" Margin="8,0,0,0"
                             Visibility="{Binding HasTools, Converter={StaticResource BoolToVis}}">
                         <Button.ContextMenu>
                             <ContextMenu ItemsSource="{Binding Tools}">
@@ -88,9 +81,12 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button Content="Serwer MCP..." Click="OnOpenMcp" Margin="8,0,0,0" Padding="10,4"
+                    <Button Content="Serwer MCP..." Click="OnOpenMcp" Margin="8,0,0,0"
                             ToolTip="Dostęp asystenta do magistrali przez ten program"
                             Visibility="{Binding HasMcp, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="Motyw:" VerticalAlignment="Center" Margin="16,0,4,0" />
+                    <ComboBox ItemsSource="{Binding ThemeOptions}" DisplayMemberPath="Label" SelectedValuePath="Theme"
+                              SelectedValue="{Binding SelectedTheme}" Width="125" />
                 </StackPanel>
             </WrapPanel>
         </Border>
@@ -99,13 +95,14 @@
              A plain DataType-keyed implicit DataTemplate would be picked for BOTH the tab header and the tab
              body for the same item, so header vs. content need their own TypeSwitchTemplateSelector (see
              TypeSwitchTemplateSelector.cs) rather than just dropping DataTemplates into TabControl.Resources. -->
-        <TabControl ItemsSource="{Binding TabItems}" SelectedItem="{Binding SelectedTabItem}" Margin="4">
+        <TabControl ItemsSource="{Binding TabItems}" SelectedItem="{Binding SelectedTabItem}" Margin="8,8,8,4"
+                    ItemContainerStyle="{StaticResource DeviceTab}">
             <TabControl.ItemTemplateSelector>
                 <local:TypeSwitchTemplateSelector>
                     <local:TypeSwitchTemplateSelector.BusMonitorTemplate>
                         <!-- Pinned Bus Monitor tab header: no online-dot, no close button, always first (TabItems keeps it at index 0). -->
                         <DataTemplate DataType="{x:Type vm:BusMonitorViewModel}">
-                            <TextBlock Text="Monitor magistrali CAN" VerticalAlignment="Center" FontWeight="Bold" />
+                            <TextBlock Text="Monitor magistrali CAN" VerticalAlignment="Center" />
                         </DataTemplate>
                     </local:TypeSwitchTemplateSelector.BusMonitorTemplate>
                     <local:TypeSwitchTemplateSelector.DeviceTemplate>
@@ -114,7 +111,7 @@
                                 <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center"
                                          Fill="{Binding Instance.IsOnline, Converter={StaticResource ConnectionDotConverter}}" />
                                 <TextBlock Text="{Binding Instance.HeaderText}" VerticalAlignment="Center" />
-                                <Button Content="✕" Width="18" Height="18" Margin="8,0,0,0" Padding="0" FontSize="10"
+                                <Button Content="✕" Width="18" Height="18" Margin="8,0,0,0" FontSize="10" Style="{StaticResource GhostButton}"
                                         ToolTip="Usuń urządzenie"
                                         Command="{Binding DataContext.RemoveDeviceCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"
                                         CommandParameter="{Binding}" />
@@ -129,11 +126,11 @@
                     <local:TypeSwitchTemplateSelector.BusMonitorTemplate>
                         <DataTemplate DataType="{x:Type vm:BusMonitorViewModel}">
                             <!-- ===================== Bus monitor (global, module-agnostic raw CAN log) ===================== -->
-                            <DockPanel Margin="4">
-                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
-                                    <Button Content="Wstrzymaj/Wznów" Command="{Binding TogglePauseCommand}" Padding="8,2" Margin="2,0" />
-                                    <Button Content="Wyczyść" Command="{Binding ClearCommand}" Padding="8,2" Margin="2,0" />
-                                    <Button Content="Eksportuj CSV..." Command="{Binding ExportCommand}" Padding="8,2" Margin="2,0" />
+                            <DockPanel Margin="4,8,4,4">
+                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button Content="Wstrzymaj/Wznów" Command="{Binding TogglePauseCommand}" Margin="2,0" />
+                                    <Button Content="Wyczyść" Command="{Binding ClearCommand}" Margin="2,0" />
+                                    <Button Content="Eksportuj CSV..." Command="{Binding ExportCommand}" Margin="2,0" />
                                     <TextBlock Text="Filtr:" VerticalAlignment="Center" Margin="16,0,4,0" />
                                     <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Width="160" />
                                     <TextBlock Text="{Binding TotalCount, StringFormat='Odebrano/wysłano: {0}'}" VerticalAlignment="Center" Margin="16,0,0,0" Opacity="0.7" />

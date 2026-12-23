@@ -7,7 +7,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Bootloader — aktualizacja firmware" Width="620" Height="620" MinWidth="560" MinHeight="480"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}" FontSize="13">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -43,7 +43,7 @@
         <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,12">
             <TextBlock Text="Firmware:" VerticalAlignment="Center" Width="120" />
             <TextBox Text="{Binding FirmwareFilePath}" Width="330" IsReadOnly="True" />
-            <Button Content="Przeglądaj…" Command="{Binding BrowseFirmwareFileCommand}" Padding="10,4" Margin="8,0,0,0" />
+            <Button Content="Przeglądaj…" Command="{Binding BrowseFirmwareFileCommand}" Margin="8,0,0,0" />
         </StackPanel>
 
         <StackPanel Grid.Row="4">
@@ -55,9 +55,9 @@
         <CheckBox Grid.Row="6" Content="Uruchom aplikację po wgraniu (GO)" IsChecked="{Binding GoAfterProgram}" Margin="0,2,0,12" />
 
         <StackPanel Grid.Row="7" Orientation="Horizontal" Margin="0,0,0,4">
-            <Button Content="Programuj (CAN)" Command="{Binding ProgramViaCanCommand}" Padding="14,6" FontWeight="Bold"
+            <Button Content="Programuj (CAN)" Command="{Binding ProgramViaCanCommand}" Style="{StaticResource PrimaryButton}"
                     IsEnabled="{Binding IsFlashing, Converter={StaticResource InverseBool}}" />
-            <Button Content="Odtwórz parametry z kopii…" Command="{Binding RestoreParamsCommand}" Padding="14,6" Margin="8,0,0,0"
+            <Button Content="Odtwórz parametry z kopii…" Command="{Binding RestoreParamsCommand}" Margin="8,0,0,0"
                     IsEnabled="{Binding IsFlashing, Converter={StaticResource InverseBool}}" />
         </StackPanel>
 

@@ -7,33 +7,39 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance vm:MpccAfeCalViewModel}"
-        Title="Kalibracja wejść napięciowych MPCC" Width="1320" Height="1040" MinWidth="1000" MinHeight="640"
+        Title="Kalibracja wejść napięciowych MPCC" Width="1400" Height="1040" MinWidth="1000" MinHeight="640"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}">
+        Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}" FontSize="13">
     <Window.Resources>
         <Style TargetType="GroupBox" BasedOn="{StaticResource {x:Type GroupBox}}">
             <Setter Property="Margin" Value="0,0,0,8" />
-            <Setter Property="Padding" Value="6" />
-            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
         </Style>
         <Style TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="Margin" Value="4,2" />
-            <Setter Property="Padding" Value="3,1" />
-        </Style>
-        <Style TargetType="ComboBox">
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="Margin" Value="4,2" />
         </Style>
-        <Style TargetType="CheckBox">
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Margin" Value="4,2" />
+        </Style>
+        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
             <Setter Property="Margin" Value="4,3" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
         </Style>
-        <Style TargetType="Button">
-            <Setter Property="Padding" Value="10,4" />
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Margin" Value="4,2" />
+        </Style>
+        <!-- Dwanaście kolumn ma się zmieścić na ekranie 1280 px: ciaśniejsze odstępy i nagłówki w dwóch wierszach. -->
+        <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="Padding" Value="4,6" />
+            <Setter Property="FontWeight" Value="Normal" />
+        </Style>
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Setter Property="Padding" Value="4,3" />
         </Style>
         <Style x:Key="Hint" TargetType="TextBlock">
             <Setter Property="Opacity" Value="0.7" />
@@ -62,7 +68,7 @@
 
     <Grid Margin="10">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="390" />
+            <ColumnDefinition Width="430" />
             <ColumnDefinition Width="10" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
@@ -243,20 +249,20 @@
         <!-- ===================== Przebieg i wyniki ===================== -->
         <DockPanel Grid.Column="2">
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-                <Button Content="Kalibruj" Command="{Binding CalibrateCommand}" FontWeight="Bold" />
+                <Button Content="Kalibruj" Command="{Binding CalibrateCommand}" Style="{StaticResource PrimaryButton}" />
                 <Button Content="Tylko sprawdzenie" Command="{Binding CheckCommand}" />
                 <Button Content="Przywróć domyślne" Command="{Binding RestoreDefaultsCommand}"
                         ToolTip="Przygotowuje zapis wartości domyślnych c0, c1 i tc wybranych kanałów. Zapis po zatwierdzeniu, jak przy kalibracji; nie wymaga przyrządów." />
                 <Button Content="Stop" Command="{Binding StopCommand}" />
-                <ProgressBar Width="220" Height="14" Margin="12,0" Minimum="0" Maximum="1" Value="{Binding Progress}" />
-                <TextBlock Text="{Binding StatusText}" />
+                <ProgressBar Width="140" Height="14" Margin="12,0" Minimum="0" Maximum="1" Value="{Binding Progress}" />
+                <TextBlock Text="{Binding StatusText}" ToolTip="{Binding StatusText}" />
             </StackPanel>
 
             <Border DockPanel.Dock="Top" Margin="0,8,0,0" Padding="8" Background="{DynamicResource Brush.Panel}"
                     BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
                     Visibility="{Binding HasPendingCalibration, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Zapisz do węzła" Command="{Binding WriteCommand}" FontWeight="Bold" />
+                    <Button DockPanel.Dock="Right" Content="Zapisz do węzła" Command="{Binding WriteCommand}" Style="{StaticResource PrimaryButton}" />
                     <CheckBox IsChecked="{Binding WriteConfirmed}" VerticalContentAlignment="Top">
                         <TextBlock TextWrapping="Wrap"
                                    Text="Zestawienie sprawdzone. Zapisać nowe współczynniki kanałów oznaczonych „do zapisu” albo „domyślne — do zapisu”. SAVE_CONFIG utrwali całą konfigurację węzła — także niezapisane wcześniej zmiany innych parametrów. Po zapisie blokada CAL_LOCK zostanie założona." />
@@ -282,17 +288,17 @@
 
                 <DataGrid Grid.Row="0" ItemsSource="{Binding Rows}" IsReadOnly="True" HeadersVisibility="Column" Margin="0,0,0,8">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Kanał" Binding="{Binding Name}" Width="45" />
-                        <DataGridTextColumn Header="c0 obecne [V]" Binding="{Binding C0Before, StringFormat=+0.000000;-0.000000}" Width="88" />
-                        <DataGridTextColumn Header="c1 obecne" Binding="{Binding C1Before, StringFormat=0.000000}" Width="72" />
-                        <DataGridTextColumn Header="tc" Binding="{Binding Tc, StringFormat=0.00000}" Width="55" />
-                        <DataGridTextColumn Header="a" Binding="{Binding Gain, StringFormat=0.000000}" Width="68" />
-                        <DataGridTextColumn Header="b [mV]" Binding="{Binding OffsetMv, StringFormat=+0.00;-0.00}" Width="55" />
-                        <DataGridTextColumn Header="resid. [mV]" Binding="{Binding MaxResidualMv, StringFormat=0.00}" Width="72" />
-                        <DataGridTextColumn Header="c0 nowe [V]" Binding="{Binding C0After, StringFormat=+0.000000;-0.000000}" Width="88" />
-                        <DataGridTextColumn Header="c1 nowe" Binding="{Binding C1After, StringFormat=0.000000}" Width="72" />
-                        <DataGridTextColumn Header="Kalibracja" Binding="{Binding CalibrationStatus}" Width="*" MinWidth="90" ElementStyle="{StaticResource CalStatusCell}" />
-                        <DataGridTextColumn Header="Maks. błąd [mV]" Binding="{Binding CheckMaxErrorMv, StringFormat=0.00}" Width="102" />
+                        <DataGridTextColumn Header="Kanał" Binding="{Binding Name}" Width="46" />
+                        <DataGridTextColumn Header="c0 obecne&#10;[V]" Binding="{Binding C0Before, StringFormat=+0.000000;-0.000000}" Width="74" />
+                        <DataGridTextColumn Header="c1&#10;obecne" Binding="{Binding C1Before, StringFormat=0.000000}" Width="68" />
+                        <DataGridTextColumn Header="tc" Binding="{Binding Tc, StringFormat=0.00000}" Width="58" />
+                        <DataGridTextColumn Header="a" Binding="{Binding Gain, StringFormat=0.000000}" Width="62" />
+                        <DataGridTextColumn Header="b&#10;[mV]" Binding="{Binding OffsetMv, StringFormat=+0.00;-0.00}" Width="48" />
+                        <DataGridTextColumn Header="resid.&#10;[mV]" Binding="{Binding MaxResidualMv, StringFormat=0.00}" Width="48" />
+                        <DataGridTextColumn Header="c0 nowe&#10;[V]" Binding="{Binding C0After, StringFormat=+0.000000;-0.000000}" Width="72" />
+                        <DataGridTextColumn Header="c1&#10;nowe" Binding="{Binding C1After, StringFormat=0.000000}" Width="68" />
+                        <DataGridTextColumn Header="Kalibracja" Binding="{Binding CalibrationStatus}" Width="*" MinWidth="76" ElementStyle="{StaticResource CalStatusCell}" />
+                        <DataGridTextColumn Header="Maks. błąd&#10;[mV]" Binding="{Binding CheckMaxErrorMv, StringFormat=0.00}" Width="74" />
                         <DataGridTextColumn Header="Sprawdzenie" Binding="{Binding CheckVerdict}" Width="*" MinWidth="80" ElementStyle="{StaticResource CheckCell}" />
                     </DataGrid.Columns>
                 </DataGrid>
@@ -327,7 +333,7 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:LogLineVm}">
                                     <TextBlock x:Name="Line" TextWrapping="Wrap">
-                                        <Run Text="{Binding Time, Mode=OneWay, StringFormat='HH:mm:ss'}" Foreground="Gray" />
+                                        <Run Text="{Binding Time, Mode=OneWay, StringFormat='HH:mm:ss'}" Foreground="{DynamicResource Brush.Muted}" />
                                         <Run Text="{Binding Text, Mode=OneWay}" />
                                     </TextBlock>
                                     <DataTemplate.Triggers>

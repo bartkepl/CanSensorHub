@@ -7,7 +7,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Serwer MCP dla asystenta" Width="860" Height="600" MinWidth="640" MinHeight="420"
-        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}">
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}" FontSize="13">
     <Window.Resources>
         <Style x:Key="Message" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -27,14 +27,14 @@
                 <TextBlock Text="Port:" VerticalAlignment="Center" Width="120" />
                 <TextBox Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" Width="100"
                          IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBool}}" />
-                <Button Content="{Binding ToggleLabel}" Command="{Binding ToggleCommand}" Padding="14,4" FontWeight="Bold" Margin="8,0,0,0" />
+                <Button Content="{Binding ToggleLabel}" Command="{Binding ToggleCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
                 <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="Bold" />
             </StackPanel>
             <DockPanel Margin="0,8,0,0">
                 <TextBlock Text="Polecenie klienta:" VerticalAlignment="Center" Width="120" />
-                <Button DockPanel.Dock="Right" Content="Nowy token" Command="{Binding NewTokenCommand}" Padding="10,4" Margin="8,0,0,0"
+                <Button DockPanel.Dock="Right" Content="Nowy token" Command="{Binding NewTokenCommand}" Margin="8,0,0,0"
                         ToolTip="Unieważnia dotychczasowy token" />
-                <Button DockPanel.Dock="Right" Content="Kopiuj z tokenem" Command="{Binding CopyCommandCommand}" Padding="10,4" Margin="8,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="Kopiuj z tokenem" Command="{Binding CopyCommandCommand}" Margin="8,0,0,0" />
                 <TextBox Text="{Binding ShownCommand, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" />
             </DockPanel>
             <TextBlock Text="{Binding Message}" Style="{StaticResource Message}" Foreground="{DynamicResource Brush.Success}" />
@@ -42,8 +42,8 @@
         </StackPanel>
 
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <Button DockPanel.Dock="Right" Content="Zamknij" IsCancel="True" Click="OnClose" Padding="14,6" Margin="8,0,0,0" />
-            <Button DockPanel.Dock="Right" Content="Otwórz dziennik" Command="{Binding OpenLogCommand}" Padding="14,6" Margin="16,0,0,0" />
+            <Button DockPanel.Dock="Right" Content="Zamknij" IsCancel="True" Click="OnClose" Margin="8,0,0,0" />
+            <Button DockPanel.Dock="Right" Content="Otwórz dziennik" Command="{Binding OpenLogCommand}" Margin="16,0,0,0" />
             <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Opacity="0.7"
                        Text="Zamknięcie okna nie wyłącza serwera. Wybór jest pamiętany po ponownym uruchomieniu." />
         </DockPanel>
