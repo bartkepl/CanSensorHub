@@ -551,6 +551,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#wyglad-widoku" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wygląd widoku
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -624,6 +635,8 @@
       
         
           
+        
+      
         
       
         
@@ -890,6 +903,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0008-motyw-jasny-i-ciemny/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0008 Motyw jasny i ciemny
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -983,6 +1024,17 @@
     <span class="md-ellipsis">
       
         Rejestracja
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#wyglad-widoku" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wygląd widoku
       
     </span>
   </a>
@@ -1152,6 +1204,12 @@ osobnego projektu narzędzia, nie do modułu
 <p>Deskryptor rejestruje się w <code>MainViewModel</code>, obok modułów istniejących.
 <code>ModuleRegistry</code> udostępnia go w oknie dodawania urządzenia; lista jest zamknięta,
 więc adres węzła podaje operator, a typ modułu wybiera z katalogu.</p>
+<h2 id="wyglad-widoku">Wygląd widoku<a class="headerlink" href="#wyglad-widoku" title="Permanent link">&para;</a></h2>
+<p>Widok używa kolorów <code>{DynamicResource Brush.*}</code> i stylów z <code>Themes/Controls.xaml</code>
+powłoki; dzięki temu działa w motywie jasnym i ciemnym. Lokalny styl domyślny
+musi mieć <code>BasedOn="{StaticResource {x:Type …}}"</code>, a wykres ScottPlot rejestruje
+się przez <code>ChartTheme.Attach</code> z projektu <code>CanSensorHub.Ui</code>
+(<a href="../adr/0008-motyw-jasny-i-ciemny/">ADR 0008</a>).</p>
 
 
 
