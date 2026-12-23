@@ -438,6 +438,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kopia-parametrow-i-szukanie-weza" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kopia parametrów i szukanie węzła
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#odzyskiwalnosc" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -889,6 +900,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kopia-parametrow-i-szukanie-weza" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kopia parametrów i szukanie węzła
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#odzyskiwalnosc" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -987,6 +1009,22 @@ skokiem do aplikacji. Umożliwia to potwierdzenie bajtowej tożsamości obrazu
 <strong>również przed nadpisaniem</strong> — narzędzie może zweryfikować obraz dotychczasowy,
 co jest jedyną kontrolą stwierdzającą, że archiwum odpowiada temu, co pracuje
 w module.</p>
+<h2 id="kopia-parametrow-i-szukanie-weza">Kopia parametrów i szukanie węzła<a class="headerlink" href="#kopia-parametrow-i-szukanie-weza" title="Permanent link">&para;</a></h2>
+<p>Obraz z inną liczbą parametrów niż poprzedni unieważnia zapisaną konfigurację:
+węzeł startuje z wartościami domyślnymi, <strong>także z domyślnym adresem</strong>. Narzędzie
+zabezpiecza przed tym w dwóch krokach.</p>
+<ol>
+<li><strong>Przed wejściem w bootloader</strong> odczytuje wszystkie parametry nieulotne i zapisuje
+   je w <code>%AppData%\CanSensorHub\kopie-parametrow</code>. Listę parametrów podaje sam węzeł
+   (<code>LIST_PARAMS</code>), więc kopia jest pełna także dla obrazu starszego niż moduł Huba.
+   Gdy odczyt się nie uda, narzędzie pyta, czy wgrywać mimo to.</li>
+<li><strong>Po starcie aplikacji</strong> szuka węzła pod dotychczasowym, a potem pod domyślnym
+   adresem. Egzemplarz rozpoznaje po UID, wypisuje w logu różnice względem kopii
+   i proponuje przełączenie karty urządzenia na nowy adres.</li>
+</ol>
+<p>Kopia jest pomijana, gdy węzeł jest już w bootloaderze — parametry odczytuje się
+z pracującej aplikacji.</p>
+<p>To samo szukanie działa po „Przywróć domyślne” na karcie parametrów.</p>
 <h2 id="odzyskiwalnosc">Odzyskiwalność<a class="headerlink" href="#odzyskiwalnosc" title="Permanent link">&para;</a></h2>
 <p>Bootloader ma trzy niezależne drogi wejścia w tryb programowania, a jedyną
 operacją nieodwracalną jest zapis stron 0–7 pamięci — którego żadna procedura
