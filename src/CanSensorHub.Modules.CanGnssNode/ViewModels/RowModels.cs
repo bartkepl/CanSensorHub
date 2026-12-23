@@ -69,7 +69,7 @@ public partial class ParamEditRowVm(ParamDescriptor descriptor, Func<ParamDescri
     /// <summary>Byte-address-like params (NODE_ID) shown/edited as hex ("0x01") instead of decimal.</summary>
     public bool IsHex => IsNumeric && Descriptor.DisplayHex;
     /// <summary>Everything else: f32 calibration coefficients get decimals, integer types (periods, counts, weights...) show as plain whole numbers.</summary>
-    public bool IsPlainNumeric => IsNumeric && !IsHex;
+    public bool IsPlainNumeric => IsNumeric && !IsHex && !IsConstellationMask;
     private bool IsFloatType => Descriptor.Type == ParamValueType.F32;
     /// <summary>u32-seconds-since-epoch params (CAL_DATE) also show a formatted local date/time next to the raw numeric edit box — editing stays on the raw seconds (that's what WRITE_PARAM actually carries).</summary>
     public bool IsUnixDate => Descriptor.DisplayAsUnixDate;

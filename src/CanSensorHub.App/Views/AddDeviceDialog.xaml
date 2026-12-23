@@ -7,7 +7,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Dodaj urządzenie" Width="460" SizeToContent="Height" WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize" Background="{DynamicResource Brush.Bg}">
+        ResizeMode="NoResize" Background="{DynamicResource Brush.Bg}" Foreground="{DynamicResource Brush.Fg}">
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

@@ -14,7 +14,7 @@
                 <PropertyGroupDescription PropertyName="Descriptor.Group" />
             </CollectionViewSource.GroupDescriptions>
         </CollectionViewSource>
-        <Style TargetType="GroupBox">
+        <Style TargetType="GroupBox" BasedOn="{StaticResource {x:Type GroupBox}}">
             <Setter Property="Margin" Value="4" />
             <Setter Property="Padding" Value="8" />
         </Style>
@@ -28,6 +28,7 @@
             <Setter Property="MinWidth" Value="90" />
         </Style>
         <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
             <Setter Property="Margin" Value="4,4" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -36,6 +37,7 @@
             <Setter Property="MinWidth" Value="140" />
         </Style>
         <Style x:Key="ErrFlagCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Fg}" />
             <Setter Property="Margin" Value="4,4" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSet}" Value="True">
