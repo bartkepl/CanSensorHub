@@ -26,7 +26,11 @@ namespace CanSensorHub.App.ViewModels;
 public partial class BootloaderToolViewModel : ObservableObject
 {
     private readonly CanBusService _bus;
+    private readonly ModuleRegistry _registry;
     private readonly Func<IDeviceModuleDescriptor, byte, FoundNode, bool> _offerAddressSwitch;
+
+    /// <summary>Prośba o pokazanie okna odtwarzania (modalnie); okno jest po stronie widoku.</summary>
+    public event Action<RestoreParamsViewModel>? RestoreRequested;
 
     public IReadOnlyList<IDeviceModuleDescriptor> Modules { get; }
     public ObservableCollection<string> LogLines { get; } = [];
@@ -44,6 +48,7 @@ public partial class BootloaderToolViewModel : ObservableObject
     public BootloaderToolViewModel(CanBusService bus, ModuleRegistry registry, Func<IDeviceModuleDescriptor, byte, FoundNode, bool> offerAddressSwitch)
     {
         _bus = bus;
+        _registry = registry;
         _offerAddressSwitch = offerAddressSwitch;
         Modules = registry.Modules;
         SelectedModule = Modules.FirstOrDefault();
@@ -61,6 +66,9 @@ public partial class BootloaderToolViewModel : ObservableObject
         var dlg = new OpenFileDialog { Filter = "Obrazy firmware (*.bin;*.hex)|*.bin;*.hex|Wszystkie pliki (*.*)|*.*" };
         if (dlg.ShowDialog() == true) FirmwareFilePath = dlg.FileName;
     }
+
+    [RelayCommand]
+    private void RestoreParams() => RestoreRequested?.Invoke(new RestoreParamsViewModel(_bus, _registry, AppNodeIdText));
 
     [RelayCommand]
     private async Task ProgramViaCan()
@@ -224,30 +232,38 @@ public partial class BootloaderToolViewModel : ObservableObject
 
         var id = found.Identity;
         Log($"węzeł odpowiada pod 0x{found.Address:X2}, firmware {id.FwMajor}.{id.FwMinor}" + (id.BuildRevision is { } b ? $" build {b}" : ""));
-        if (backupPath is not null) await ReportDifferencesAsync(module, found.Address, backupPath);
+        AppNodeIdText = $"0x{found.Address:X2}";
+        if (backupPath is not null && await HasDifferencesAsync(module, found.Address, backupPath))
+        {
+            Log("parametry węzła różnią się od kopii — otwieram okno odtwarzania.");
+            var restore = new RestoreParamsViewModel(_bus, _registry, AppNodeIdText);
+            _ = restore.LoadAsync(backupPath);
+            RestoreRequested?.Invoke(restore);
+            if (restore.FinalAddress is { } address)
+            {
+                // Odtworzenie mogło przywrócić dawny adres — wtedy karta urządzenia jest już właściwa.
+                found = found with { Address = address };
+                AppNodeIdText = $"0x{address:X2}";
+                Log($"parametry odtworzone, węzeł pod 0x{address:X2}.");
+            }
+        }
         if (found.Address != oldAddress) _offerAddressSwitch(module, oldAddress, found);
     }
 
-    private async Task ReportDifferencesAsync(IDeviceModuleDescriptor module, byte address, string backupPath)
+    private async Task<bool> HasDifferencesAsync(IDeviceModuleDescriptor module, byte address, string backupPath)
     {
         try
         {
             using var link = new NodeLink(_bus, address);
             var plan = await ParamRestorePlan.BuildAsync(ParamBackup.Load(backupPath), link, module.Parameters);
-            if (plan.Items.Count == 0 && plan.Skipped.Count == 0)
-            {
-                Log("parametry bez zmian względem kopii.");
-                return;
-            }
-            Log($"UWAGA: parametry różne od kopii: {plan.Items.Count}, niemożliwe do odtworzenia: {plan.Skipped.Count}.");
-            foreach (var item in plan.Items)
-                Log($"   {item.Param.Name}: jest {item.CurrentValue}, w kopii {item.SavedValue}");
-            foreach (var skipped in plan.Skipped)
-                Log($"   {skipped.Entry.Name}: {skipped.Reason}");
+            if (plan.Items.Count == 0) Log("parametry bez zmian względem kopii.");
+            foreach (var skipped in plan.Skipped) Log($"   {skipped.Entry.Name}: {skipped.Reason}");
+            return plan.Items.Count > 0;
         }
         catch (Exception ex) when (ex is NodeRequestException or InvalidDataException or IOException)
         {
             Log($"nie udało się porównać parametrów z kopią: {ex.Message}");
+            return false;
         }
     }
 

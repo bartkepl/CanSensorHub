@@ -11,6 +11,7 @@ public partial class BootloaderToolWindow : Window
         InitializeComponent();
         DataContext = vm;
         vm.LogLines.CollectionChanged += OnLogLinesChanged;
+        vm.RestoreRequested += restore => new RestoreParamsWindow(restore) { Owner = this }.ShowDialog();
     }
 
     private void OnLogLinesChanged(object? sender, NotifyCollectionChangedEventArgs e)

@@ -81,8 +81,13 @@ zabezpiecza przed tym w dwóch krokach.
    (`LIST_PARAMS`), więc kopia jest pełna także dla obrazu starszego niż moduł Huba.
    Gdy odczyt się nie uda, narzędzie pyta, czy wgrywać mimo to.
 2. **Po starcie aplikacji** szuka węzła pod dotychczasowym, a potem pod domyślnym
-   adresem. Egzemplarz rozpoznaje po UID, wypisuje w logu różnice względem kopii
-   i proponuje przełączenie karty urządzenia na nowy adres.
+   adresem. Egzemplarz rozpoznaje po UID, otwiera okno odtwarzania, gdy
+   parametry różnią się od kopii, a przy innym adresie proponuje przełączenie karty.
+
+Okno odtwarzania pokazuje listę różnic do zatwierdzenia. Kalibracja jest domyślnie
+odznaczona, bo po zmianie firmware tory mogą liczyć inaczej. `NODE_ID` zapisywany jest
+na końcu, i tylko wtedy, gdy pod docelowym adresem nikt nie odpowiada. Okno można też
+otworzyć przyciskiem „Odtwórz parametry z kopii…” i wskazać starszy plik.
 
 Kopia jest pomijana, gdy węzeł jest już w bootloaderze — parametry odczytuje się
 z pracującej aplikacji.
