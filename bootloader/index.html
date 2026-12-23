@@ -512,6 +512,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serwer MCP dla asystenta
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../moduly/" class="md-nav__link">
         
   
@@ -611,6 +638,8 @@
       
         
       
+        
+      
     
     
     
@@ -624,7 +653,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -646,14 +675,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="">
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -820,6 +849,34 @@
     
   
     0006 Raport HTML i PDF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0007-lokalny-serwer-mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 Lokalny serwer MCP
   
 
     
@@ -1019,9 +1076,13 @@ zabezpiecza przed tym w dwóch krokach.</p>
    (<code>LIST_PARAMS</code>), więc kopia jest pełna także dla obrazu starszego niż moduł Huba.
    Gdy odczyt się nie uda, narzędzie pyta, czy wgrywać mimo to.</li>
 <li><strong>Po starcie aplikacji</strong> szuka węzła pod dotychczasowym, a potem pod domyślnym
-   adresem. Egzemplarz rozpoznaje po UID, wypisuje w logu różnice względem kopii
-   i proponuje przełączenie karty urządzenia na nowy adres.</li>
+   adresem. Egzemplarz rozpoznaje po UID, otwiera okno odtwarzania, gdy
+   parametry różnią się od kopii, a przy innym adresie proponuje przełączenie karty.</li>
 </ol>
+<p>Okno odtwarzania pokazuje listę różnic do zatwierdzenia. Kalibracja jest domyślnie
+odznaczona, bo po zmianie firmware tory mogą liczyć inaczej. <code>NODE_ID</code> zapisywany jest
+na końcu, i tylko wtedy, gdy pod docelowym adresem nikt nie odpowiada. Okno można też
+otworzyć przyciskiem „Odtwórz parametry z kopii…” i wskazać starszy plik.</p>
 <p>Kopia jest pomijana, gdy węzeł jest już w bootloaderze — parametry odczytuje się
 z pracującej aplikacji.</p>
 <p>To samo szukanie działa po „Przywróć domyślne” na karcie parametrów.</p>

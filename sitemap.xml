@@ -25,6 +25,10 @@
          <lastmod>2026-12-23</lastmod>
     </url>
     <url>
+         <loc>https://bartkepl.github.io/CanSensorHub/mcp/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
          <loc>https://bartkepl.github.io/CanSensorHub/moduly/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
@@ -58,6 +62,10 @@
     </url>
     <url>
          <loc>https://bartkepl.github.io/CanSensorHub/adr/0006-raport-html-pdf-przez-chromium/</loc>
+         <lastmod>2026-12-23</lastmod>
+    </url>
+    <url>
+         <loc>https://bartkepl.github.io/CanSensorHub/adr/0007-lokalny-serwer-mcp/</loc>
          <lastmod>2026-12-23</lastmod>
     </url>
 </urlset>

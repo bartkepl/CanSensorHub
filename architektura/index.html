@@ -395,6 +395,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#serwer-mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serwer MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#monitor-magistrali" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -493,6 +504,33 @@
     
   
     Niezawodność wgrywania
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serwer MCP dla asystenta
   
 
     
@@ -611,6 +649,8 @@
       
         
       
+        
+      
     
     
     
@@ -624,7 +664,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -646,14 +686,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="">
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -833,6 +873,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0007-lokalny-serwer-mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 Lokalny serwer MCP
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -911,6 +979,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#serwer-mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Serwer MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#monitor-magistrali" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -974,7 +1053,12 @@ oraz powłokę aplikacji.</p>
         BL[Bootloader: CRC, obraz, flasher]
         LOG[Logging: LiveValueStore, logger CSV]
     end
+    subgraph MCPG["Serwer MCP — wyłączalny (WithMcp)"]
+        MCP[Mcp: serwer HTTP na 127.0.0.1, narzędzia odczytu]
+    end
     MW --&gt; M1 &amp; M2
+    MW --&gt; MCP
+    MCP --&gt; CAN &amp; PROT &amp; LOG
     M1 &amp; M2 --&gt; CAN &amp; PROT &amp; BL
     MW --&gt; CAN &amp; LOG
     MW -. wykrywanie w czasie działania .-&gt; T1
@@ -1141,6 +1225,13 @@ Każde narzędzie obsługuje jeden typ urządzenia i jedną wielkość
 </tr>
 </tbody>
 </table>
+<h2 id="serwer-mcp">Serwer MCP<a class="headerlink" href="#serwer-mcp" title="Permanent link">&para;</a></h2>
+<p><code>CanSensorHub.Mcp</code> udostępnia asystentowi odczyt magistrali
+(<a href="../mcp/">opis</a>, <a href="../adr/0007-lokalny-serwer-mcp/">ADR 0007</a>). Nie zna WPF: powłoka
+daje mu przez <code>IMcpHost</code> magistralę, rejestr modułów i listę urządzeń. Żądania
+wysyła przez <code>NodeLink</code>, a wartości bierze z <code>IDeviceModuleInstance.Values</code>.
+Na czas wgrywania firmware okno Bootloader rezerwuje magistralę
+(<code>CanBusService.Reserve</code>) i serwer odmawia wysyłania żądań.</p>
 <h2 id="monitor-magistrali">Monitor magistrali<a class="headerlink" href="#monitor-magistrali" title="Permanent link">&para;</a></h2>
 <p>Log wszystkich ramek nadanych i odebranych, <strong>niezależny od modułów</strong>: dekoduje
 wyłącznie wspólną otoczkę <code>FUNC</code>/<code>NODE</code>/<code>OBJ</code>/<code>ARG</code>. Ruch węzła, dla którego nie

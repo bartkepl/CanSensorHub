@@ -399,6 +399,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serwer MCP dla asystenta
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../moduly/" class="md-nav__link">
         
   
@@ -672,6 +699,8 @@
       
         
       
+        
+      
     
     
     
@@ -685,7 +714,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -707,14 +736,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="">
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -881,6 +910,34 @@
     
   
     0006 Raport HTML i PDF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0007-lokalny-serwer-mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 Lokalny serwer MCP
   
 
     
@@ -1127,10 +1184,16 @@ pracują w procesie aplikacji i generują realistyczną telemetrię.</p>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">./</span><span class="n">build_release</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-SelfContained</span>   <span class="c"># z dołączonym środowiskiem uruchomieniowym</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">./</span><span class="n">build_release</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Pack</span>            <span class="c"># jw. + instalator Velopack w artifacts\releases</span>
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">./</span><span class="n">build_release</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-NoTools</span>         <span class="c"># bez narzędzi serwisowych (menu „Narzędzia” znika)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="p">./</span><span class="n">build_release</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-NoMcp</span>           <span class="c"># bez serwera MCP i środowiska ASP.NET Core</span>
 </code></pre></div>
 <p>Narzędzia serwisowe są dołączane domyślnie, także w wydaniach z CI. Właściwość
 MSBuild <code>WithTools=false</code> (przełącznik <code>-NoTools</code> obu skryptów) pomija je bez
-zmian w kodzie powłoki — <a href="../adr/0001-narzedzia-jako-osobne-projekty/">ADR 0001</a>.</p>
+zmian w kodzie powłoki — <a href="../adr/0001-narzedzia-jako-osobne-projekty/">ADR 0001</a>.
+Tak samo <code>WithMcp=false</code> (przełącznik <code>-NoMcp</code>) pomija <a href="../mcp/">serwer MCP</a>;
+pakiet samodzielny jest wtedy mniejszy o ok. 29 MB (13 MB po spakowaniu).</p>
+<p>Zmienna środowiskowa <code>CANSENSORHUB_DATA</code> wskazuje inny katalog danych powłoki
+(ustawienia, kopie parametrów, serwer MCP) zamiast <code>%AppData%\CanSensorHub</code>.
+Pozwala uruchomić próbną wersję bez zmiany własnych ustawień.</p>
 <p>Bezpośrednio przez <code>dotnet</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">dotnet</span> <span class="n">build</span> <span class="n">CanSensorHub</span><span class="p">.</span><span class="n">slnx</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">dotnet</span> <span class="n">run</span> <span class="p">-</span><span class="n">-project</span> <span class="n">src</span><span class="p">/</span><span class="n">CanSensorHub</span><span class="p">.</span><span class="n">App</span><span class="p">/</span><span class="n">CanSensorHub</span><span class="p">.</span><span class="n">App</span><span class="p">.</span><span class="n">csproj</span>
@@ -1155,6 +1218,11 @@ zmian w kodzie powłoki — <a href="../adr/0001-narzedzia-jako-osobne-projekty/
 <td><code>tests/CanSensorHub.Metrology.Tests</code></td>
 <td>komendy SCPI sterowników 34401A i 34970A/34907A (sesja rejestrująca), statystyka, dopasowanie prostej, punkty, raport CSV</td>
 <td><code>net10.0</code></td>
+</tr>
+<tr>
+<td><code>tests/CanSensorHub.Mcp.Tests</code></td>
+<td>serwer MCP przez prawdziwego klienta HTTP: narzędzia odczytu, błędy, token, <code>Origin</code>, nazwa hosta, dziennik; magazyn wartości GNSS i Geigera</td>
+<td><code>net10.0-windows</code></td>
 </tr>
 <tr>
 <td><code>tests/CanSensorHub.Modules.Mpswp.Tests</code></td>

@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://bartkepl.github.io/CanSensorHub/moduly/">
       
       
-        <link rel="prev" href="../BOOTLOADER_ROBUSTNESS/">
+        <link rel="prev" href="../mcp/">
       
       
         <link rel="next" href="../kalibracja-mpcc-afe/">
@@ -396,6 +396,33 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Serwer MCP dla asystenta
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -611,6 +638,8 @@
       
         
       
+        
+      
     
     
     
@@ -624,7 +653,7 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
         
           
           <div class="md-nav__link md-nav__container">
@@ -646,14 +675,14 @@
             </a>
             
               
-              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="">
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="">
                 <span class="md-nav__icon md-icon"></span>
               </label>
             
           </div>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_9">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -820,6 +849,34 @@
     
   
     0006 Raport HTML i PDF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0007-lokalny-serwer-mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0007 Lokalny serwer MCP
   
 
     
@@ -1032,6 +1089,10 @@ to, czym jego urządzenie się różni.</p>
 </tr>
 </tbody>
 </table>
+<p>Instancja urządzenia (<code>IDeviceModuleInstance</code>) udostępnia także <code>Values</code>, czyli
+ostatnie wartości z jednostką, oraz <code>RequestValuesAsync</code>, które odpytuje czujniki.
+Korzysta z nich <a href="../mcp/">serwer MCP</a>: moduł, który nie zapisuje wartości do
+magazynu, będzie dla asystenta pusty.</p>
 <div class="admonition note">
 <p class="admonition-title"><code>DeviceType</code> nie jest polem opisowym</p>
 <p>Wartość służy do potwierdzenia, że pod danym adresem pracuje urządzenie
