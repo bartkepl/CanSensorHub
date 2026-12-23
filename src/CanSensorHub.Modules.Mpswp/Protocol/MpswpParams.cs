@@ -30,8 +30,8 @@ public static class MpswpParams
 
     public static readonly IReadOnlyList<ParamDescriptor> All =
     [
-        new() { Id = 0x01, Name = "NODE_ID", Type = ParamValueType.U8, Min = 1, Max = 254, Default = 1, Unit = "-", Group = "System",
-            Description = "Adres tego węzła na magistrali CAN (1..254). Domyślnie 0x01.", Control = ParamControlKind.Numeric, DisplayHex = true },
+        new() { Id = 0x01, Name = "NODE_ID", Type = ParamValueType.U8, Min = 1, Max = 15, Default = 1, Unit = "-", Group = "System",
+            Description = "Adres tego węzła na magistrali CAN (0x01..0x0F — zakres MPSWP). Domyślnie 0x01.", Control = ParamControlKind.Numeric, DisplayHex = true },
         new() { Id = 0x02, Name = "TELEMETRY_PERIOD", Type = ParamValueType.U16, Min = 100, Max = 60000, Default = 2000, Unit = "ms", Group = "System",
             Description = "Okres cyklicznego rozgłaszania telemetrii (ms).", Control = ParamControlKind.Numeric },
         new() { Id = 0x03, Name = "MEASURE_PERIOD", Type = ParamValueType.U16, Min = 1000, Max = 60000, Default = 1000, Unit = "ms", Group = "System",
@@ -116,7 +116,7 @@ public static class MpswpParams
         new() { Id = 0x85, Name = "AS_MASK_DIST", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 0, Group = "AS3935 (wyładowania)",
             Description = "Maskowanie zakłócaczy — mniej przerwań w środowisku EMI.", Control = ParamControlKind.Checkbox },
         new() { Id = 0x86, Name = "AS_TUN_CAP", Type = ParamValueType.U8, Min = 0, Max = 15, Default = 0, Group = "AS3935 (wyładowania)",
-            Description = "Pojemność strojenia anteny (krok 8 pF). Ustawiana automatycznie przez kalibrację.", Control = ParamControlKind.Numeric, DecimalPlaces = 0 },
+            Description = "Pojemność strojenia anteny (krok 8 pF). Ustawiana automatycznie przez kalibrację; ręczny zapis wymaga CAL_LOCK=0.", Control = ParamControlKind.Numeric, DecimalPlaces = 0, Calibration = true },
         new() { Id = 0x87, Name = "AS_LCO_OUT", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 0, Storage = ParamStorage.Ram, Group = "AS3935 (wyładowania)",
             Description = "DIAGNOSTYKA: wystawia LCO/16 na pinie IRQ do pomiaru oscyloskopem; wyłącza detekcję wyładowań. Nietrwałe — pamiętaj wyłączyć po pomiarze.",
             Control = ParamControlKind.Checkbox },

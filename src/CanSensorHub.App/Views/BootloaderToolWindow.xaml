@@ -46,7 +46,7 @@
             <Button Content="Przeglądaj…" Command="{Binding BrowseFirmwareFileCommand}" Padding="10,4" Margin="8,0,0,0" />
         </StackPanel>
 
-        <CheckBox Grid.Row="4" Content="Wejdź w bootloader (ENTER_BOOTLOADER po CAN)" IsChecked="{Binding EnterBootloader}" Margin="0,2" />
+        <CheckBox Grid.Row="4" Content="Wejdź w bootloader (ENTER__BOOTLOADER po CAN)" IsChecked="{Binding EnterBootloader}" Margin="0,2" />
         <CheckBox Grid.Row="5" Content="Skasuj slot aplikacji (ERASE)" IsChecked="{Binding EraseBeforeProgram}" Margin="0,2" />
         <CheckBox Grid.Row="6" Content="Uruchom aplikację po wgraniu (GO)" IsChecked="{Binding GoAfterProgram}" Margin="0,2,0,12" />
 

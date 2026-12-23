@@ -54,7 +54,7 @@
                     <TextBlock Text="{Binding FirmwareCompatWarning}" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
                 </Border>
 
-                <GroupBox DockPanel.Dock="Top" Header="Informacje o urządzeniu (GET_INFO)" Margin="0,0,0,8">
+                <GroupBox DockPanel.Dock="Top" Header="Informacje o urządzeniu (GET__INFO)" Margin="0,0,0,8">
                     <StackPanel>
                         <Grid Margin="0,2,0,0">
                             <Grid.ColumnDefinitions>
@@ -87,7 +87,7 @@
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="CAPABILITIES:" Opacity="0.7" Margin="0,4,0,0" />
                             <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding CapabilitiesText}" FontFamily="Consolas" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </Grid>
-                        <Button Content="Odśwież GET_INFO" Command="{Binding RefreshInfoCommand}" Margin="0,8,0,0" HorizontalAlignment="Left" />
+                        <Button Content="Odśwież GET__INFO" Command="{Binding RefreshInfoCommand}" Margin="0,8,0,0" HorizontalAlignment="Left" />
                     </StackPanel>
                 </GroupBox>
 
@@ -129,15 +129,15 @@
             <StackPanel Margin="8">
                 <TextBlock Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8"
                            Text="CPM/moc dawki/dawka/HV z Pulpitu nadchodzą z VALID=0, dopóki generator HV nie zostanie uruchomiony (etap E4 węzła) — poniższe komendy działają już teraz." />
-                <GroupBox Header="READ_RAW_COUNTS — surowy stan licznika LPTIM1">
+                <GroupBox Header="READ__RAW__COUNTS — surowy stan licznika LPTIM1">
                     <StackPanel>
-                        <Button Content="Odczytaj (READ_RAW_COUNTS)" Command="{Binding ReadRawCountsCommand}" HorizontalAlignment="Left" />
+                        <Button Content="Odczytaj (READ__RAW__COUNTS)" Command="{Binding ReadRawCountsCommand}" HorizontalAlignment="Left" />
                         <TextBlock Text="{Binding RawCountsText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="GET_HV_STATUS — stan generatora HV">
+                <GroupBox Header="GET__HV__STATUS — stan generatora HV">
                     <StackPanel>
-                        <Button Content="Odczytaj (GET_HV_STATUS)" Command="{Binding GetHvStatusCommand}" HorizontalAlignment="Left" />
+                        <Button Content="Odczytaj (GET__HV__STATUS)" Command="{Binding GetHvStatusCommand}" HorizontalAlignment="Left" />
                         <TextBlock Text="{Binding HvStatusText}" TextWrapping="Wrap" Margin="0,6,0,0" FontFamily="Consolas" />
                     </StackPanel>
                 </GroupBox>
@@ -147,7 +147,7 @@
         <!-- ===================== Czujniki ===================== -->
         <TabItem Header="Czujniki" Visibility="{Binding CanUseSensors, Converter={StaticResource BoolToVis}}">
             <DockPanel Margin="8">
-                <Button DockPanel.Dock="Top" Content="Odśwież listę (LIST_SENSORS)" Command="{Binding RefreshSensorsCommand}" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                <Button DockPanel.Dock="Top" Content="Odśwież listę (LIST__SENSORS)" Command="{Binding RefreshSensorsCommand}" HorizontalAlignment="Left" Margin="0,0,0,8" />
                 <ItemsControl ItemsSource="{Binding SensorRows}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -162,7 +162,7 @@
                                     <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" FontFamily="Consolas" TextWrapping="Wrap" />
                                     <TextBlock Grid.Column="1" Text="{Binding Status}" VerticalAlignment="Center" FontWeight="Bold"
                                                Foreground="{DynamicResource Brush.Fg}" />
-                                    <Button Grid.Column="2" Content="Odczytaj (READ_SENSOR)" Command="{Binding ReadCommand}"
+                                    <Button Grid.Column="2" Content="Odczytaj (READ__SENSOR)" Command="{Binding ReadCommand}"
                                             IsEnabled="{Binding IsReading, Converter={StaticResource InverseBool}}" />
                                     <TextBlock Grid.Column="3" Text="{Binding LastReading}" VerticalAlignment="Center" Opacity="0.8"
                                                 Margin="8,0,0,0" TextWrapping="Wrap" />
@@ -248,8 +248,8 @@
         <TabItem Header="Kalibracja" Visibility="{Binding CanUseCalPoint, Converter={StaticResource BoolToVis}}">
             <DockPanel Margin="8">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-                    <Button Content="Odblokuj CAL_LOCK" Command="{Binding UnlockCalLockCommand}" />
-                    <Button Content="Zablokuj i zapisz (SAVE_CONFIG)" Command="{Binding LockAndSaveCalibrationCommand}" />
+                    <Button Content="Odblokuj CAL__LOCK" Command="{Binding UnlockCalLockCommand}" />
+                    <Button Content="Zablokuj i zapisz (SAVE__CONFIG)" Command="{Binding LockAndSaveCalibrationCommand}" />
                     <TextBlock Text="Dwa punkty (A, B): wpisz wskazanie wzorca w jednostce toru, odczekaj aż odczyt się ustabilizuje, zmierz."
                                Opacity="0.7" VerticalAlignment="Center" Margin="16,0,0,0" TextWrapping="Wrap" />
                 </StackPanel>
@@ -309,7 +309,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <GroupBox Header="Sprawdzenie dodatkowe: VDDA wobec multimetru (bez CAL_POINT — VDDA nie jest torem kalibrowanym)">
+                        <GroupBox Header="Sprawdzenie dodatkowe: VDDA wobec multimetru (bez CAL__POINT — VDDA nie jest torem kalibrowanym)">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="140" />
@@ -364,16 +364,16 @@
                         </ItemsControl>
                     </GroupBox>
                 </Grid>
-                <GroupBox Header="Liczniki diagnostyczne (GET_COUNTERS)" Visibility="{Binding CanUseCounters, Converter={StaticResource BoolToVis}}">
+                <GroupBox Header="Liczniki diagnostyczne (GET__COUNTERS)" Visibility="{Binding CanUseCounters, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <Button Content="Odśwież" Command="{Binding RefreshCountersCommand}" />
-                            <Button Content="Wyzeruj (CLEAR_COUNTERS)" Command="{Binding ClearCountersCommand}" />
+                            <Button Content="Wyzeruj (CLEAR__COUNTERS)" Command="{Binding ClearCountersCommand}" />
                         </StackPanel>
                         <TextBlock Text="{Binding CountersText}" FontFamily="Consolas" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Status rozszerzony (GET_STATUS_EXT)" Visibility="{Binding CanUseStatusExt, Converter={StaticResource BoolToVis}}">
+                <GroupBox Header="Status rozszerzony (GET__STATUS__EXT)" Visibility="{Binding CanUseStatusExt, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <Button Content="Odśwież" Command="{Binding RefreshStatusExtCommand}" HorizontalAlignment="Left" />
                         <TextBlock Text="{Binding StatusExtText}" FontFamily="Consolas" Margin="0,4,0,8" TextWrapping="Wrap" />
@@ -392,7 +392,7 @@
                         </ItemsControl>
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Autotest (SELF_TEST)" Visibility="{Binding CanUseSelfTest, Converter={StaticResource BoolToVis}}">
+                <GroupBox Header="Autotest (SELF__TEST)" Visibility="{Binding CanUseSelfTest, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <Button Content="Uruchom autotest" Command="{Binding SelfTestCommand}"
                                 IsEnabled="{Binding IsSelfTesting, Converter={StaticResource InverseBool}}" HorizontalAlignment="Left" />
@@ -405,15 +405,15 @@
         <!-- ===================== Czas ===================== -->
         <TabItem Header="Czas">
             <StackPanel Margin="8">
-                <GroupBox Header="Zegar RTC (MCP79410)">
+                <GroupBox Header="Zegar RTC (MCP79410) — czas UTC">
                     <StackPanel Orientation="Horizontal">
                         <Button Content="Odczytaj" Command="{Binding ReadTimeCommand}" />
                         <TextBlock Text="{Binding DeviceTimeText}" VerticalAlignment="Center" Margin="12,0" FontFamily="Consolas" FontSize="14" />
                     </StackPanel>
                 </GroupBox>
-                <GroupBox Header="Ustawienie czasu">
+                <GroupBox Header="Ustawienie czasu (UTC)">
                     <StackPanel>
-                        <Button Content="Ustaw z zegara PC" Command="{Binding SetTimeFromPcCommand}" HorizontalAlignment="Left" />
+                        <Button Content="Ustaw z zegara PC (UTC)" ToolTip="Wysyła bieżący czas komputera przeliczony na UTC — węzeł nie zna strefy czasowej." Command="{Binding SetTimeFromPcCommand}" HorizontalAlignment="Left" />
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <DatePicker SelectedDate="{Binding ManualTime}" />
                             <Button Content="Ustaw ręcznie" Command="{Binding SetTimeManualCommand}" />

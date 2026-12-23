@@ -129,7 +129,7 @@ public sealed class MpccSimulator : IDisposable
                 RespondOk(op, arg);
                 break;
             case MpccReqOp.GetTime:
-                var now = DateTime.Now;
+                var now = DateTime.UtcNow;
                 RespondOk(op, arg, [(byte)now.Second, (byte)now.Minute, (byte)now.Hour, (byte)now.Day, (byte)now.Month, (byte)(now.Year % 100), (byte)((int)now.DayOfWeek + 1)]);
                 break;
             case MpccReqOp.SetTime:

@@ -130,7 +130,7 @@ public sealed class MpswpSimulator : IDisposable
                 RespondOk(op, arg);
                 break;
             case MpswpReqOp.GetTime:
-                var now = DateTime.Now;
+                var now = _time.GetUtcNow();
                 RespondOk(op, arg, [(byte)now.Second, (byte)now.Minute, (byte)now.Hour, (byte)now.Day, (byte)now.Month, (byte)(now.Year % 100), (byte)((int)now.DayOfWeek + 1)]);
                 break;
             case MpswpReqOp.SetTime:

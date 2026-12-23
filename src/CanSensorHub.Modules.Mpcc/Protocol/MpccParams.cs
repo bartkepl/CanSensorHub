@@ -21,8 +21,8 @@ public static class MpccParams
 
     public static readonly IReadOnlyList<ParamDescriptor> All =
     [
-        new() { Id = 0x01, Name = "NODE_ID", Type = ParamValueType.U8, Min = 1, Max = 254, Default = 16, Unit = "-", Group = "System",
-            Description = "Adres tego węzła na magistrali CAN (1..254). Domyślnie 0x10 (16), aby nie kolidować z MPSWP.",
+        new() { Id = 0x01, Name = "NODE_ID", Type = ParamValueType.U8, Min = 16, Max = 31, Default = 16, Unit = "-", Group = "System",
+            Description = "Adres tego węzła na magistrali CAN (0x10..0x1F — zakres MPCC). Domyślnie 0x10.",
             Control = ParamControlKind.Numeric, DisplayHex = true },
         new() { Id = 0x02, Name = "TELEMETRY_PERIOD", Type = ParamValueType.U16, Min = 100, Max = 60000, Default = 2000, Unit = "ms", Group = "System",
             Description = "Okres cyklicznego rozgłaszania telemetrii (ms).", Control = ParamControlKind.Numeric },
@@ -41,6 +41,8 @@ public static class MpccParams
         new() { Id = 0x09, Name = "CAL_LOCK", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 1, Unit = "0/1", Group = "System",
             Description = "Blokada zapisu parametrów kalibracyjnych. 1 = zablokowane (zapis CAL_* odrzucany statusem ERR_READONLY).",
             Control = ParamControlKind.Checkbox },
+        new() { Id = 0x0A, Name = "HEARTBEAT_PERIOD", Type = ParamValueType.U16, Min = 1000, Max = 60000, Default = 10000, Unit = "ms", Group = "System",
+            Description = "Okres zdarzenia HEARTBEAT. Host uznaje węzeł za utracony po braku zdarzenia przez trzy okresy.", Control = ParamControlKind.Numeric },
 
         new() { Id = 0x10, Name = "EN_STS31", Type = ParamValueType.U8, Min = 0, Max = 1, Default = 1, Unit = "-", Group = "Aktywacja czujników",
             Description = "Aktywacja czujnika temperatury STS31-DIS.", Control = ParamControlKind.Checkbox },

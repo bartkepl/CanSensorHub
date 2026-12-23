@@ -686,14 +686,15 @@ public partial class MpccDeviceViewModel : ObservableObject, IDeviceModuleInstan
     #region Time
 
     [ObservableProperty] private string _deviceTimeText = "—";
-    [ObservableProperty] private DateTime _manualTime = DateTime.Now;
+    /// <summary>Węzeł prowadzi RTC w UTC (z niego liczy m.in. CAL_DATE), więc ręcznie podawany czas też jest czasem UTC.</summary>
+    [ObservableProperty] private DateTime _manualTime = DateTime.UtcNow;
 
     [RelayCommand] private Task ReadTime() => Client.GetTimeAsync();
 
     [RelayCommand]
     private Task SetTimeFromPc()
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         return Client.SetTimeAsync(now.Second, now.Minute, now.Hour, now.Day, now.Month, now.Year, (int)now.DayOfWeek + 1);
     }
 
@@ -702,7 +703,7 @@ public partial class MpccDeviceViewModel : ObservableObject, IDeviceModuleInstan
         ManualTime.Day, ManualTime.Month, ManualTime.Year, (int)ManualTime.DayOfWeek + 1);
 
     private void OnTime(object? sender, MpccRtcTime t) =>
-        DeviceTimeText = $"{t.Year:D4}-{t.Month:D2}-{t.Day:D2} {t.Hour:D2}:{t.Minute:D2}:{t.Second:D2}";
+        DeviceTimeText = $"{t.Year:D4}-{t.Month:D2}-{t.Day:D2} {t.Hour:D2}:{t.Minute:D2}:{t.Second:D2} UTC";
 
     #endregion
 
